@@ -126,6 +126,12 @@ svg.car{width:100%;max-width:300px;height:auto;filter:drop-shadow(0 0 18px rgba(
 .toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-120px);background:#1c140e;border:1px solid var(--cyan);padding:10px 16px;border-radius:12px;z-index:30;transition:.3s;font-size:14px;box-shadow:0 0 20px rgba(255,106,19,.3)}
 .toast.show{transform:translate(-50%,0)}
 .hidden{display:none!important}
+.photos .ph .pos{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);color:#fff;font-size:9px;padding:2px 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photos.g360 .ph,.photos.g360 .add{width:92px;height:92px}
+.dlgbg{position:fixed;inset:0;background:rgba(0,0,0,.66);z-index:300;display:grid;place-items:center;padding:18px}
+.dlg{width:100%;max-width:420px;background:linear-gradient(180deg,#1c140e,#110c08);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.dlg h3{margin:0 0 8px;font-size:18px}.dlg .corpo{color:var(--mut);font-size:14px;line-height:1.45;margin-bottom:14px}.dlg .corpo b{color:var(--txt)}
+.tipoChk .chip.big{flex:1;justify-content:center;font-weight:600}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(0,0,0,.3);border-top-color:#1a0a00;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 /* Painel */
@@ -273,6 +279,7 @@ body.pmode:before{display:none}
 </head>
 <body>
 <div class="toast" id="toast"></div>
+<div class="dlgbg hidden" id="dlgbg"><div class="dlg" role="dialog" aria-modal="true"><h3 id="dlgT"></h3><div class="corpo" id="dlgB"></div><div class="row" id="dlgBtns"></div></div></div>
 
 <!-- ================= FORMULÁRIO ================= -->
 <div id="app" class="wrap">
@@ -295,6 +302,11 @@ body.pmode:before{display:none}
       <div class="plate"><div class="band"><span>MOVIDA</span><span>BRASIL</span><span>🇧🇷</span></div>
         <input id="placa" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="ABC1D23" inputmode="text"></div>
       <div class="platehint" id="placaHint">Digite a placa</div>
+    </div>
+    <div class="card">
+      <label class="f">Tipo de checklist</label>
+      <div class="chips tipoChk" id="tipoChk"><div class="chip big on" data-t="loja"><span>🏪</span>Loja</div><div class="chip big" data-t="oficina"><span>🔧</span>Oficina</div></div>
+      <div class="platehint" id="tipoDica" style="text-align:left">Loja: registra as avarias peça por peça.</div>
     </div>
     <div class="card">
       <div class="perfil" id="perfilChip"></div>
@@ -364,6 +376,29 @@ body.pmode:before{display:none}
     <div id="lista"></div>
   </section>
 
+  <!-- Passo 2 · Oficina -->
+  <section id="s2o" class="hidden">
+    <p class="steplbl">PASSO 02 · OFICINA</p>
+    <h2>Situação do carro antes da oficina</h2>
+    <div class="card">
+      <label class="f">Fotos ao redor do carro (mínimo 4)</label>
+      <div class="tip" style="margin-bottom:10px">Dê a volta no carro: frente, lateral direita, traseira e lateral esquerda. Pode tirar mais fotos.</div>
+      <div class="photos g360" id="ofFotos"></div>
+      <div class="platehint" id="ofFotosHint" style="text-align:left"></div>
+    </div>
+    <div class="card">
+      <label class="f">A avaria foi causada por</label>
+      <div class="chips" id="ofOrigem"></div>
+    </div>
+    <div class="card">
+      <label class="f">Para qual oficina vai?</label>
+      <div class="chips" id="ofCats"></div>
+      <input id="ofNome" list="ofLista" placeholder="Nome da oficina" autocomplete="off" style="margin-top:10px">
+      <datalist id="ofLista"></datalist>
+      <div class="platehint" id="ofHint" style="text-align:left"></div>
+    </div>
+  </section>
+
   <!-- Passo 3 -->
   <section id="s3" class="hidden">
     <p class="steplbl">PASSO 03</p>
@@ -409,7 +444,7 @@ body.pmode:before{display:none}
   </div>
   <label class="f">Por que precisa de reparo?</label>
   <div class="chips" id="shMot"></div>
-  <label class="f">Descreva (toque no 🎙 para ditar)</label>
+  <label class="f">Descreva (opcional · toque no 🎙 para ditar)</label>
   <div style="position:relative"><textarea id="shDesc" placeholder="Ex.: pneu dianteiro esquerdo com bolha na lateral, cliente relatou que bateu na guia"></textarea>
     <button class="mic" id="mic" type="button">🎙</button></div>
   <label class="f">Fotos (até 4)</label>
@@ -544,9 +579,19 @@ async function enviarGitHub(p){
     }
     a.fotos=paths;
   }
+  for(const [j,x] of (dados.fotos360||[]).entries()){ // checklist de oficina: fotos ao redor do carro
+    if(typeof x.foto!=='string'||!x.foto.startsWith('data:')) continue;
+    const ext=x.foto.startsWith('data:image/webp')?'webp':'jpg';
+    const path=`fotos/${mes}/${p.placa}_${p.protocolo}_o-${j+1}.${ext}`;
+    try{ await ghPut(path,x.foto.split(',')[1],`foto ${p.placa} ${p.protocolo}`); }
+    catch(e){ if(!/422/.test(e.message)) throw e; }
+    x.foto=path;
+  }
   const path=`laudos/${mes}/${p.protocolo}.json`;
   try{ await ghPut(path,b64(JSON.stringify(dados,null,1)),`laudo ${p.placa} ${p.protocolo} (${p.loja})`); }
   catch(e){ if(!/422/.test(e.message)) throw e; }
+  // índice por placa: serve para avisar "já foi feito checklist desta placa nas últimas 24h" em qualquer aparelho
+  try{ await ghPut(`indice/${p.placa}/${Date.parse(p.dataHora)}_${p.protocolo}.json`,b64(JSON.stringify({tipo:p.tipo||'loja',loja:p.loja,resp:p.responsavel})),`indice ${p.placa}`); }catch(e){}
 }
 async function enviarRemoto(p){
   if(GH_ON) return enviarGitHub(p);
@@ -604,7 +649,7 @@ let step = 1;
 let laudo = novoLaudo();
 let edit = null; // avaria em edição
 function perfil(){try{return JSON.parse(localStorage.getItem('laudo_perfil')||'null');}catch(e){return null;}}
-function novoLaudo(){ const p=perfil()||{}; return {placa:'',loja:p.loja||'',km:'',resp:p.nome||'',obs:'',avarias:[]}; }
+function novoLaudo(){ const p=perfil()||{}; return {tipo:'loja',placa:'',loja:p.loja||'',km:'',resp:p.nome||'',obs:'',avarias:[],fotos360:[],origem:'',oficina:{nome:'',categoria:''}}; }
 
 const $ = s=>document.querySelector(s);
 const el = (t,a={},h='')=>{const e=document.createElement(t);Object.assign(e,a);if(h)e.innerHTML=h;return e;};
@@ -704,17 +749,25 @@ function chipGroup(sel,opts,val,multi,cb){
     box.append(c);
   });
 }
+const POS360=['Frente','Lateral direita','Traseira','Lateral esquerda'], MAX360=12;
+let camAlvo=null;
+const alvoSheet=()=>({max:4,urls:()=>edit.fotos,add:u=>edit.fotos.push(u),rotulo:()=>edit.peca,refresh:()=>renderFotos(),dica:()=>edit.fotos.length>=4?'Limite de 4 fotos atingido — toque em Concluir':'Enquadre a avaria dentro da moldura'});
+const alvoOficina=()=>({max:MAX360,urls:()=>laudo.fotos360.map(x=>x.f),add:(u,pos)=>laudo.fotos360.push({pos,f:u}),
+  rotulo:()=>POS360[laudo.fotos360.length]||('Foto extra '+(laudo.fotos360.length-3)),refresh:()=>renderOficina(),
+  dica:()=>laudo.fotos360.length<4?`Posição: ${POS360[laudo.fotos360.length]} — dê a volta no carro`:'Pode tirar mais fotos ou toque em Concluir'});
 function renderFotos(){
   const box=$('#shPhotos'); box.innerHTML='';
   edit.fotos.forEach((f,i)=>{const p=el('div',{className:'ph'},`<img src="${f}"><button>×</button><span class="kb">${kbDe(f)} KB</span>`);p.querySelector('button').onclick=()=>{edit.fotos.splice(i,1);renderFotos();};box.append(p);});
-  if(edit.fotos.length<4){const a=el('div',{className:'add'},'📷');a.onclick=abrirCamera;box.append(a);}
+  if(edit.fotos.length<4){const a=el('div',{className:'add'},'📷');a.onclick=()=>abrirCamera();box.append(a);}
 }
 $('#fileIn').addEventListener('change',async e=>{
-  for(const f of [...e.target.files].slice(0,4-edit.fotos.length)){
-    try{ const img=await carregarImg(f); edit.fotos.push(codificar(img,img.width,img.height)); }catch(x){ toast('Não consegui ler essa foto'); }
+  const alvo=fileAlvo||alvoSheet(); camAlvo=alvo; // versões antigas do app: foto pela câmera do celular
+  for(const f of [...e.target.files].slice(0,alvo.max-alvo.urls().length)){
+    try{ const rot=alvo.rotulo(); const img=await carregarImg(f); alvo.add(codificar(img,img.width,img.height),rot); }catch(x){ toast('Não consegui ler essa foto'); }
   }
-  e.target.value=''; renderFotos();
+  e.target.value=''; alvo.refresh(); camAlvo=null; fileAlvo=null; salvarRascunhoAgora();
 });
+let fileAlvo=null;
 /* Compressão: WebP (fallback JPEG), máx. 1024 px, teto ~60 KB por foto. Remove dados de GPS/câmera (EXIF). */
 const FOTO_MAX_PX=1024, FOTO_MAX_KB=60;
 const WEBP_OK=(()=>{try{const c=document.createElement('canvas');c.width=c.height=1;return c.toDataURL('image/webp').startsWith('data:image/webp');}catch(e){return false;}})();
@@ -732,7 +785,7 @@ function carimbar(g,w,h){
   const quando=`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   const fs=Math.round(bh*.36), x=Math.round(bh*.4);
   g.fillStyle='#fff'; g.textBaseline='middle';
-  g.font=`700 ${fs}px Inter,Arial,sans-serif`; g.fillText(`${laudo.placa||'—'} · ${edit?.peca||''}`,x,y+bh*.32);
+  g.font=`700 ${fs}px Inter,Arial,sans-serif`; g.fillText(`${laudo.placa||'—'} · ${camAlvo?.rotulo?.()||edit?.peca||''}`,x,y+bh*.32);
   g.font=`500 ${Math.round(fs*.82)}px Inter,Arial,sans-serif`; g.fillStyle='rgba(255,255,255,.85)';
   g.fillText(`${quando} · ${laudo.loja||''}`,x,y+bh*.72);
   g.textAlign='right'; g.fillStyle='#ffb27a'; g.font=`700 ${Math.round(fs*.75)}px Inter,Arial,sans-serif`;
@@ -756,9 +809,10 @@ function codificar(src,sw,sh){
 
 /* ================= CÂMERA DO APP (sem galeria) ================= */
 let camStream=null, camTorch=false;
-async function abrirCamera(){
-  if(edit.fotos.length>=4) return toast('Máximo de 4 fotos');
-  $('#camPeca').textContent=edit.peca; $('#camPlaca').textContent=laudo.placa;
+async function abrirCamera(alvo){
+  camAlvo=alvo||alvoSheet();
+  if(camAlvo.urls().length>=camAlvo.max) return toast(`Máximo de ${camAlvo.max} fotos`);
+  $('#camPeca').textContent=camAlvo.rotulo(); $('#camPlaca').textContent=laudo.placa;
   $('#camErr').classList.add('hidden'); $('#camTorch').classList.add('hidden'); $('#camTorch').classList.remove('on'); camTorch=false;
   camAtualiza(); $('#cam').classList.add('open');
   try{
@@ -768,26 +822,30 @@ async function abrirCamera(){
     const tr=camStream.getVideoTracks()[0], cap=tr.getCapabilities?.()||{};
     if(cap.torch) $('#camTorch').classList.remove('hidden');
   }catch(e){
-    fecharCamera();
-    if(window.AndroidApp){ $('#fileIn').click(); return; } // versões antigas do app: câmera do celular (sem galeria)
+    const aFile=camAlvo; fecharCamera();
+    if(window.AndroidApp){ fileAlvo=aFile; $('#fileIn').click(); return; } // versões antigas do app: câmera do celular (sem galeria)
     $('#cam').classList.add('open');
     $('#camErr').innerHTML='📷 <b>Não consegui abrir a câmera.</b><br>Permita o acesso à câmera para este site (ícone de cadeado ao lado do endereço) e tente de novo.';
     $('#camErr').classList.remove('hidden');
   }
 }
 function camAtualiza(){
-  $('#camN').textContent=`${edit.fotos.length}/4`;
-  $('#camTh').innerHTML=edit.fotos.slice(-3).map(f=>`<img src="${f}">`).join('');
-  $('#camShot').disabled=edit.fotos.length>=4;
-  $('#camHint').textContent=edit.fotos.length>=4?'Limite de 4 fotos atingido — toque em Concluir':'Enquadre a avaria dentro da moldura';
+  const u=camAlvo.urls();
+  $('#camN').textContent=`${u.length}/${camAlvo.max}`;
+  $('#camTh').innerHTML=u.slice(-3).map(f=>`<img src="${f}">`).join('');
+  $('#camShot').disabled=u.length>=camAlvo.max;
+  $('#camHint').textContent=u.length>=camAlvo.max?`Limite de ${camAlvo.max} fotos atingido — toque em Concluir`:camAlvo.dica();
+  $('#camPeca').textContent=camAlvo.rotulo();
 }
 function fecharCamera(){
   if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
-  $('#camV').srcObject=null; $('#cam').classList.remove('open'); if(edit) renderFotos();
+  $('#camV').srcObject=null; $('#cam').classList.remove('open'); if(camAlvo&&!fileAlvo){ camAlvo.refresh(); camAlvo=null; } salvarRascunhoAgora();
 }
 $('#camShot').onclick=()=>{
-  const v=$('#camV'); if(!camStream||!v.videoWidth||edit.fotos.length>=4) return;
-  edit.fotos.push(codificar(v,v.videoWidth,v.videoHeight));
+  const v=$('#camV'); if(!camStream||!v.videoWidth||!camAlvo||camAlvo.urls().length>=camAlvo.max) return;
+  const rot=camAlvo.rotulo();
+  camAlvo.add(codificar(v,v.videoWidth,v.videoHeight),rot);
+  salvarRascunhoAgora(); // a foto já fica guardada: girar a tela ou trocar de app não perde nada
   const f=$('#camFlash'); f.classList.add('on'); setTimeout(()=>f.classList.remove('on'),60);
   try{navigator.vibrate&&navigator.vibrate(30);}catch(e){}
   camAtualiza();
@@ -802,7 +860,6 @@ $('#shSave').onclick=()=>{
   if(!edit.tipo) return $('#shErr').textContent='Escolha o que aconteceu.';
   if(!edit.sev) return $('#shErr').textContent='Escolha a gravidade.';
   if(!edit.motivos.length) return $('#shErr').textContent='Diga por que precisa de reparo.';
-  if(edit.desc.length<5) return $('#shErr').textContent='Escreva uma descrição curta (ou dite pelo 🎙).';
   const cat = edit.tipo===PORTA_EXTRA?'Vidros':edit.cat;
   const a={zona:edit.zona,peca:edit.peca,cat,tipo:edit.tipo,sev:edit.sev,motivos:edit.motivos,desc:edit.desc,fotos:edit.fotos,fornecedor:FORN[cat]};
   if(edit.idx!==null) laudo.avarias[edit.idx]=a; else laudo.avarias.push(a);
@@ -831,6 +888,17 @@ function pararMic(){ if(rec){try{rec.stop();}catch(e){} rec=null;} $('#mic').cla
 /* ---------------- Passo 3 ---------------- */
 function renderResumo(){
   const reg=LOJA2REG[laudo.loja]||'—';
+  if(laudo.tipo==='oficina'){
+    $('#resumo').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div><div style="font-family:Orbitron;font-size:26px;letter-spacing:.1em">${esc(laudo.placa)}</div>
+      <small style="color:var(--mut)">${esc(laudo.loja)} · ${esc(reg)}${laudo.km?' · '+esc(laudo.km)+' km':''}</small></div>
+      <div style="text-align:right"><b style="font-family:Orbitron;font-size:24px;color:var(--orange)">${laudo.fotos360.length}</b><br><small style="color:var(--mut)">foto(s) 360°</small></div></div>
+      <p class="steplbl" style="margin:16px 0 8px">→ CHECKLIST DE OFICINA</p>
+      <div class="av"><span class="dot" style="background:var(--orange)"></span><div><b>${esc(laudo.oficina.nome)}${laudo.oficina.categoria?' · '+esc(laudo.oficina.categoria):''}</b><small>Avaria ${laudo.origem==='Cliente'?'causada pelo cliente':'interna'}</small></div></div>
+      <div class="thumbs" style="margin-top:10px">${laudo.fotos360.map(x=>`<img src="${x.f}" title="${esc(x.pos)}">`).join('')}</div>
+      <small style="color:var(--mut);display:block;margin-top:10px">Responsável: ${esc(laudo.resp)}</small>`;
+    return;
+  }
   const porForn={}; laudo.avarias.forEach(a=>(porForn[a.fornecedor]=porForn[a.fornecedor]||[]).push(a));
   $('#resumo').innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
@@ -839,35 +907,45 @@ function renderResumo(){
       <div style="text-align:right"><b style="font-family:Orbitron;font-size:24px;color:var(--orange)">${laudo.avarias.length}</b><br><small style="color:var(--mut)">avaria(s)</small></div>
     </div>
     ${Object.entries(porForn).map(([f,as])=>`<p class="steplbl" style="margin:16px 0 8px">→ ${esc(f.toUpperCase())}</p>`+
-      as.map(a=>`<div class="av" style="margin-bottom:6px"><span class="dot" style="background:${COR[a.cat]}"></span><div><b>${esc(a.peca)} · ${esc(a.tipo)}</b><small>${esc(a.sev)} · ${esc(a.motivos.join(', '))}</small><small>${esc(a.desc)}</small></div></div>`).join('')).join('')}
+      as.map(a=>`<div class="av" style="margin-bottom:6px"><span class="dot" style="background:${COR[a.cat]}"></span><div><b>${esc(a.peca)} · ${esc(a.tipo)}</b><small>${esc(a.sev)} · ${esc(a.motivos.join(', '))}</small>${a.desc?`<small>${esc(a.desc)}</small>`:''}</div></div>`).join('')).join('')}
     <small style="color:var(--mut);display:block;margin-top:10px">Responsável: ${esc(laudo.resp)}</small>`;
 }
 
 /* ---------------- Navegação ---------------- */
 function irPara(n){
   step=n;
-  ['s0','s1','s2','s3','s4'].forEach((s,i)=>$('#'+s).classList.toggle('hidden',i!==n));
+  const alvoSec=n===2&&laudo.tipo==='oficina'?'s2o':['s0','s1','s2','s3','s4'][n];
+  ['s0','s1','s2','s2o','s3','s4'].forEach(s=>$('#'+s).classList.toggle('hidden',s!==alvoSec));
   $('.progress').classList.toggle('hidden',n===0);
   document.querySelectorAll('.progress div').forEach((d,i)=>d.classList.toggle('on',i<Math.min(n,3)));
   $('#btnBack').classList.toggle('hidden',n===1||n===4);
   $('#bar').classList.toggle('hidden',n===4||n===0);
   $('#btnNext').textContent=n===3?'Enviar laudo 🚀':'Continuar';
   $('#btnNext').className='btn'+(n===3?' orange':'');
-  if(n===2) renderLista();
+  if(n===2) laudo.tipo==='oficina'?renderOficina():renderLista();
   if(n===3) renderResumo();
   scrollTo({top:0,behavior:'smooth'});
 }
 $('#btnBack').onclick=()=>irPara(step-1);
-$('#btnNext').onclick=()=>{
+$('#btnNext').onclick=async()=>{
   if(step===1){
     if(!placaRe.test(laudo.placa)) return toast('Confira a placa');
     if(!perfil()) return abrirCfg();
     const p=perfil(); laudo.loja=p.loja; laudo.resp=p.nome;
     if(!laudo.resp) return toast('Informe seu nome');
     localStorage.setItem('laudo_resp',laudo.resp);
+    if(!(await confirmarSemRepeticao())) return;
     return irPara(2);
   }
-  if(step===2){ if(!laudo.avarias.length) return toast('Registre pelo menos uma avaria'); return irPara(3); }
+  if(step===2){
+    if(laudo.tipo==='oficina'){
+      if(laudo.fotos360.length<4) return toast(`Faltam ${4-laudo.fotos360.length} foto(s): mínimo de 4 ao redor do carro`);
+      if(!laudo.origem) return toast('Diga se a avaria foi do cliente ou interna');
+      if(laudo.oficina.nome.trim().length<3) return toast('Informe o nome da oficina');
+      return irPara(3);
+    }
+    if(!laudo.avarias.length) return toast('Registre pelo menos uma avaria'); return irPara(3);
+  }
   if(step===3) enviar();
 };
 
@@ -877,9 +955,11 @@ function protocolo(){const d=new Date();const p=n=>String(n).padStart(2,'0');
 let ultimo=null;
 async function enviar(){
   laudo.obs=$('#obs').value.trim();
-  const payload={action:'laudo',protocolo:protocolo(),dataHora:new Date().toISOString(),placa:laudo.placa,loja:laudo.loja,
-    regional:LOJA2REG[laudo.loja]||'',km:laudo.km,responsavel:laudo.resp,obs:laudo.obs,
-    avarias:laudo.avarias.map(a=>({peca:a.peca,categoria:a.cat,fornecedor:a.fornecedor,tipo:a.tipo,severidade:a.sev,motivo:a.motivos.join(', '),descricao:a.desc,fotos:a.fotos}))};
+  const base={action:'laudo',protocolo:protocolo(),dataHora:new Date().toISOString(),placa:laudo.placa,loja:laudo.loja,
+    regional:LOJA2REG[laudo.loja]||'',km:laudo.km,responsavel:laudo.resp,obs:laudo.obs};
+  const payload=laudo.tipo==='oficina'
+    ? {...base,tipo:'oficina',origem:laudo.origem,oficina:{nome:laudo.oficina.nome.trim(),categoria:laudo.oficina.categoria||''},avarias:[],fotos360:laudo.fotos360.map(x=>({pos:x.pos,foto:x.f}))}
+    : {...base,tipo:'loja',avarias:laudo.avarias.map(a=>({peca:a.peca,categoria:a.cat,fornecedor:a.fornecedor,tipo:a.tipo,severidade:a.sev,motivo:a.motivos.join(', '),descricao:a.desc,fotos:a.fotos}))};
   const b=$('#btnNext'); b.disabled=true; b.innerHTML='<span class="spin"></span>Enviando…'; $('#sendErr').textContent='';
   let online=false;
   if(REMOTO){
@@ -887,6 +967,8 @@ async function enviar(){
     catch(e){ console.error(e); $('#sendErr').textContent='Sem conexão com a base agora — o laudo ficou salvo no aparelho e pode ser reenviado depois.'; }
   }
   if(!online) salvarLocal(payload);
+  registrarHistorico(payload); if(payload.tipo==='oficina') ofiAprender(payload.oficina.nome,payload.oficina.categoria);
+  kvOp('del','atual').catch(()=>{});
   ultimo=payload; b.disabled=false;
   $('#protoTxt').textContent=payload.protocolo;
   $('#doneMsg').textContent=online?(GH_ON?'Enviado para o GitHub.':'Enviado para a base central.')+' A equipe vai encaminhar ao fornecedor.':'Salvo neste aparelho (📦 no topo). Exporte o Excel ou mande o resumo.';
@@ -897,7 +979,7 @@ async function enviar(){
 function fila(){try{return JSON.parse(localStorage.getItem('laudo_fila')||'[]');}catch(e){return[];}}
 function salvarLocal(p){const f=fila();f.push(p);try{localStorage.setItem('laudo_fila',JSON.stringify(f));}catch(e){
   // sem espaço: guarda sem fotos
-  p.avarias.forEach(a=>a.fotos=[]);f[f.length-1]=p;localStorage.setItem('laudo_fila',JSON.stringify(f));toast('Fotos não couberam no aparelho');}
+  p.avarias.forEach(a=>a.fotos=[]);(p.fotos360||[]).forEach(x=>x.foto='');f[f.length-1]=p;localStorage.setItem('laudo_fila',JSON.stringify(f));toast('Fotos não couberam no aparelho');}
   atualizaFila();}
 function atualizaFila(){$('#filaN').textContent=fila().length;}
 $('#btnFila').onclick=async()=>{
@@ -912,7 +994,9 @@ $('#btnFila').onclick=async()=>{
   if(confirm('Excel baixado. Limpar os laudos salvos no aparelho?')){localStorage.removeItem('laudo_fila');atualizaFila();}
 };
 function linhasDe(laudos){
-  const out=[]; laudos.forEach(p=>p.avarias.forEach((a,i)=>out.push({
+  const out=[]; laudos.forEach(p=>p.tipo==='oficina'?out.push({'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,
+    'Fornecedor':p.oficina?.categoria||'Oficina','Categoria':'Checklist Oficina','Peça/Local':'Entrada na oficina: '+(p.oficina?.nome||''),'Tipo de dano':'Avaria '+(p.origem||''),'Gravidade':'','Motivo do reparo':'',
+    'Descrição':p.obs||'','Fotos':(p.fotos360||[]).length,'Responsável':p.responsavel,'Obs. geral':p.obs,'Status':'Pendente'}):p.avarias.forEach((a,i)=>out.push({
     'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,
     'Fornecedor':a.fornecedor,'Categoria':a.categoria,'Peça/Local':a.peca,'Tipo de dano':a.tipo,'Gravidade':a.severidade,'Motivo do reparo':a.motivo,
     'Descrição':a.descricao,'Fotos':(a.fotos||[]).length,'Responsável':p.responsavel,'Obs. geral':p.obs,'Status':'Pendente'})));
@@ -931,15 +1015,155 @@ function exportarExcel(rows,nome){
 
 /* Resumo WhatsApp */
 function textoResumo(p){
+  if(p.tipo==='oficina') return `*CHECKLIST DE OFICINA* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n🔧 ${p.oficina.nome}${p.oficina.categoria?' ('+p.oficina.categoria+')':''}\n⚠️ Avaria ${p.origem==='Cliente'?'causada pelo cliente':'interna'}\n📷 ${p.fotos360.length} foto(s) ao redor do carro${p.obs?'\nObs.: '+p.obs:''}`;
   let t=`*LAUDO DE AVARIA* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n`;
   const g={}; p.avarias.forEach(a=>(g[a.fornecedor]=g[a.fornecedor]||[]).push(a));
-  Object.entries(g).forEach(([f,as])=>{t+=`\n*→ ${f}*\n`;as.forEach(a=>t+=`• ${a.peca}: ${a.tipo} (${a.severidade})\n  Motivo: ${a.motivo}\n  ${a.descricao}\n`);});
+  Object.entries(g).forEach(([f,as])=>{t+=`\n*→ ${f}*\n`;as.forEach(a=>t+=`• ${a.peca}: ${a.tipo} (${a.severidade})\n  Motivo: ${a.motivo}\n${a.descricao?'  '+a.descricao+'\n':''}`);});
   if(p.obs) t+=`\nObs.: ${p.obs}`; return t;
 }
 $('#btnWpp').onclick=()=>open(`https://wa.me/${CONFIG.WHATSAPP_DESTINO}?text=${encodeURIComponent(textoResumo(ultimo))}`,'_blank');
 $('#btnCopy').onclick=()=>{navigator.clipboard.writeText(textoResumo(ultimo));toast('Resumo copiado ✓');};
 $('#btnNovo').onclick=()=>{const keep={resp:laudo.resp,loja:laudo.loja};laudo=novoLaudo();Object.assign(laudo,keep);
-  $('#placa').value='';$('#placa').dispatchEvent(new Event('input'));$('#km').value='';$('#obs').value='';irPara(1);};
+  $('#placa').value='';$('#placa').dispatchEvent(new Event('input'));$('#km').value='';$('#obs').value='';marcarTipo();irPara(1);};
+
+
+/* =================== CHECKLIST LOJA × OFICINA =================== */
+function marcarTipo(){
+  document.querySelectorAll('#tipoChk .chip').forEach(c=>c.classList.toggle('on',c.dataset.t===laudo.tipo));
+  $('#tipoDica').textContent=laudo.tipo==='oficina'?'Oficina: fotos ao redor do carro, origem da avaria e a oficina de destino.':'Loja: registra as avarias peça por peça.';
+}
+document.querySelectorAll('#tipoChk .chip').forEach(c=>c.onclick=()=>{laudo.tipo=c.dataset.t;marcarTipo();});
+
+/* Backlog de oficinas (aprende com o uso, neste aparelho) */
+const OFI_KEY='laudo_oficinas', OFI_CATS=['Mecânica','Funilaria e Pintura','Pneus','Vidros','Elétrica','Outros'];
+const ofiLer=()=>{try{return JSON.parse(localStorage.getItem(OFI_KEY)||'{}')||{};}catch(e){return {};}};
+const ofiKey=n=>String(n||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+function ofiAprender(nome,cat){
+  const k=ofiKey(nome); if(k.length<3) return;
+  const b=ofiLer(), o=b[k]||{nome:String(nome).trim().replace(/\s+/g,' '),n:0,cats:{}};
+  o.n++; o.ult=Date.now(); if(cat) o.cats[cat]=(o.cats[cat]||0)+1;
+  b[k]=o; try{localStorage.setItem(OFI_KEY,JSON.stringify(b));}catch(e){}
+}
+function ofiRanking(cat){
+  return Object.values(ofiLer()).sort((a,b)=>((cat&&b.cats[cat]||0)-(cat&&a.cats[cat]||0))||b.n-a.n||b.ult-a.ult);
+}
+function ofiCatDe(nome){ const o=ofiLer()[ofiKey(nome)]; if(!o) return ''; return Object.entries(o.cats).sort((a,b)=>b[1]-a[1])[0]?.[0]||''; }
+function renderOficina(){
+  const box=$('#ofFotos'); box.innerHTML='';
+  laudo.fotos360.forEach((x,i)=>{const p=el('div',{className:'ph'},`<img src="${x.f}"><span class="pos">${esc(x.pos)}</span><button>×</button>`);
+    p.querySelector('button').onclick=()=>{laudo.fotos360.splice(i,1);renderOficina();salvarRascunhoAgora();};box.append(p);});
+  if(laudo.fotos360.length<MAX360){const a=el('div',{className:'add'},'📷');a.onclick=()=>abrirCamera(alvoOficina());box.append(a);}
+  const n=laudo.fotos360.length, h=$('#ofFotosHint');
+  h.textContent=n<4?`${n} foto(s) · faltam ${4-n} para o mínimo${n<4?' · próxima: '+POS360[n]:''}`:`✓ ${n} foto(s)`; h.className='platehint'+(n>=4?' ok':'');
+  const og=$('#ofOrigem'); og.innerHTML='';
+  ['Cliente','Interna'].forEach(o=>{const c=el('div',{className:'chip big'+(laudo.origem===o?' on':'')},`<span>${o==='Cliente'?'🙋':'🏢'}</span>${o==='Cliente'?'Cliente':'Interna'}`);
+    c.onclick=()=>{laudo.origem=o;renderOficina();};og.append(c);});
+  const cg=$('#ofCats'); cg.innerHTML='';
+  OFI_CATS.forEach(c0=>{const c=el('div',{className:'chip'+(laudo.oficina.categoria===c0?' on':'')},esc(c0));
+    c.onclick=()=>{laudo.oficina.categoria=laudo.oficina.categoria===c0?'':c0;renderOficina();};cg.append(c);});
+  $('#ofNome').value=laudo.oficina.nome;
+  const dl=$('#ofLista'); dl.innerHTML=''; ofiRanking(laudo.oficina.categoria).slice(0,30).forEach(o=>dl.append(el('option',{value:o.nome})));
+  const q=ofiKey(laudo.oficina.nome), conhecida=q&&ofiLer()[q];
+  $('#ofHint').textContent=conhecida?`✓ Oficina já usada ${conhecida.n}×`:(q?'Oficina nova: será lembrada nas próximas vezes':'Escolha a categoria para ver sugestões');
+  $('#ofHint').className='platehint'+(conhecida?' ok':'');
+}
+$('#ofNome').addEventListener('input',e=>{
+  laudo.oficina.nome=e.target.value;
+  if(!laudo.oficina.categoria){const c=ofiCatDe(e.target.value); if(c){laudo.oficina.categoria=c;renderOficina();$('#ofNome').focus();return;}}
+  const q=ofiKey(e.target.value), k=q&&ofiLer()[q];
+  $('#ofHint').textContent=k?`✓ Oficina já usada ${k.n}×`:(q?'Oficina nova: será lembrada nas próximas vezes':''); $('#ofHint').className='platehint'+(k?' ok':'');
+});
+
+/* Diálogo próprio (confirm() nem sempre aparece dentro do app) */
+function dialogo(titulo,html,botoes){
+  return new Promise(res=>{
+    $('#dlgT').textContent=titulo; $('#dlgB').innerHTML=html; const bx=$('#dlgBtns'); bx.innerHTML='';
+    botoes.forEach(b=>{const x=el('button',{className:'btn '+(b.cls||'')},esc(b.t));x.onclick=()=>{$('#dlgbg').classList.add('hidden');res(b.v);};bx.append(x);});
+    $('#dlgbg').classList.remove('hidden');
+  });
+}
+
+/* Aviso: já tem checklist desta placa nas últimas 24h */
+const HIST_KEY='laudo_hist';
+const histLer=()=>{try{return JSON.parse(localStorage.getItem(HIST_KEY)||'[]')||[];}catch(e){return [];}};
+function registrarHistorico(p){
+  const lim=Date.now()-3*864e5, h=histLer().filter(x=>x.ts>=lim);
+  h.push({placa:p.placa,ts:Date.parse(p.dataHora),tipo:p.tipo||'loja',loja:p.loja,resp:p.responsavel,protocolo:p.protocolo});
+  try{localStorage.setItem(HIST_KEY,JSON.stringify(h));}catch(e){}
+}
+const comPrazo=(pr,ms)=>Promise.race([pr,new Promise((_,rj)=>setTimeout(()=>rj(new Error('prazo')),ms))]);
+async function recentesRemoto(placa){
+  if(!GH_ON) return [];
+  try{
+    const lista=await comPrazo(gh(`contents/indice/${placa}?ref=${GH.branch}`),5000);
+    const lim=Date.now()-864e5, out=[];
+    for(const f of (Array.isArray(lista)?lista:[])){
+      const ts=+String(f.name).split('_')[0]; if(!(ts>=lim)) continue;
+      let meta={}; try{ meta=JSON.parse(await comPrazo(gh(`contents/${f.path}?ref=${GH.branch}`,{raw:true}),4000)); }catch(e){}
+      out.push({placa,ts,tipo:meta.tipo||'loja',loja:meta.loja||'',resp:meta.resp||''});
+    }
+    return out;
+  }catch(e){ return []; } // sem internet / sem índice: não bloqueia
+}
+async function recentes(placa){
+  const lim=Date.now()-864e5, a=histLer().filter(x=>x.placa===placa&&x.ts>=lim);
+  const b=(await recentesRemoto(placa)).filter(x=>!a.some(y=>Math.abs(y.ts-x.ts)<2000));
+  return [...a,...b].sort((x,y)=>y.ts-x.ts);
+}
+async function confirmarSemRepeticao(){
+  const r=await recentes(laudo.placa); if(!r.length) return true;
+  const fmt=x=>`<b>${x.tipo==='oficina'?'Oficina':'Loja'}</b> · ${new Date(x.ts).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}${x.loja?' · '+esc(x.loja):''}${x.resp?' · '+esc(x.resp):''}`;
+  const v=await dialogo(`Já existe checklist desta placa`,`${r.length===1?'Já foi feito <b>1 checklist</b>':`Já foram feitos <b>${r.length} checklists</b>`} da placa <b>${esc(laudo.placa)}</b> nas últimas 24h:<br><br>${r.map(fmt).join('<br>')}<br><br>Quer fazer outro mesmo assim?`,
+    [{t:'Cancelar',cls:'ghost',v:false},{t:'Fazer outro',cls:'orange',v:true}]);
+  return v;
+}
+
+/* =================== RASCUNHO (não perde o progresso) =================== */
+/* Guarda tudo no IndexedDB a cada mudança: girar a tela, trocar de app ou o Android recriar a página não perde fotos. */
+function kvAbrir(){return new Promise((res,rej)=>{const r=indexedDB.open('laudo_db',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function kvOp(modo,chave,valor){
+  const db=await kvAbrir();
+  return new Promise((res,rej)=>{const tx=db.transaction('kv',modo==='get'?'readonly':'readwrite'),st=tx.objectStore('kv');
+    const q=modo==='get'?st.get(chave):modo==='del'?st.delete(chave):st.put(valor,chave);
+    tx.oncomplete=()=>{db.close();res(q.result);};tx.onerror=()=>{db.close();rej(tx.error);};});
+}
+let rascunhoPronto=false, rascunhoTimer=null;
+function snapshotRascunho(){
+  if(step===0||step===4) return null;
+  const aberto=$('#sheet').classList.contains('open')&&edit;
+  if(aberto) edit.desc=$('#shDesc').value;
+  if(!laudo.placa&&!laudo.avarias.length&&!laudo.fotos360.length) return null;
+  const l=JSON.parse(JSON.stringify(laudo)); l.obs=$('#obs').value;
+  return {v:1,ts:Date.now(),step,laudo:l,edit:aberto?JSON.parse(JSON.stringify(edit)):null};
+}
+function salvarRascunhoAgora(){
+  clearTimeout(rascunhoTimer); if(!rascunhoPronto) return;
+  const snap=snapshotRascunho();
+  (snap?kvOp('put','atual',snap):kvOp('del','atual')).catch(e=>console.warn('rascunho',e));
+}
+const agendarRascunho=()=>{clearTimeout(rascunhoTimer);rascunhoTimer=setTimeout(salvarRascunhoAgora,500);};
+['input','click','change'].forEach(ev=>document.addEventListener(ev,agendarRascunho,true));
+addEventListener('pagehide',salvarRascunhoAgora);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden') salvarRascunhoAgora();});
+function restaurarRascunho(d){
+  laudo=Object.assign(novoLaudo(),d.laudo);
+  $('#placa').value=laudo.placa; $('#placa').dispatchEvent(new Event('input')); laudo.placa=$('#placa').value;
+  $('#km').value=laudo.km||''; $('#obs').value=laudo.obs||''; marcarTipo();
+  irPara(d.step);
+  if(d.edit) abrirSheet(d.edit,d.edit.idx);
+}
+(async()=>{
+  try{
+    const d=await kvOp('get','atual');
+    if(d&&d.laudo&&Date.now()-d.ts<3*864e5){
+      const nf=(d.laudo.fotos360||[]).length+(d.laudo.avarias||[]).reduce((s,a)=>s+(a.fotos||[]).length,0)+((d.edit&&d.edit.fotos)||[]).length;
+      const v=await dialogo('Retomar de onde parou?',`Você deixou um laudo <b>${d.laudo.tipo==='oficina'?'de oficina':'de loja'}</b> em andamento${d.laudo.placa?` da placa <b>${esc(d.laudo.placa)}</b>`:''}${nf?` com <b>${nf} foto(s)</b>`:''}. Tudo foi guardado.`,
+        [{t:'Descartar',cls:'ghost',v:'d'},{t:'Retomar',cls:'orange',v:'r'}]);
+      if(v==='r') restaurarRascunho(d); else await kvOp('del','atual');
+    }
+  }catch(e){ console.warn('rascunho',e); }
+  rascunhoPronto=true;
+})();
 
 /* =================== PAINEL =================== */
 const STATUS=['Pendente','Enviado ao fornecedor','Em reparo','Concluído','Recusado'];
