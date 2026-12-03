@@ -310,7 +310,7 @@ body.pmode:before{display:none}
     </div>
     <div class="card">
       <label class="f">Tipo de checklist</label>
-      <div class="chips tipoChk" id="tipoChk"><div class="chip big on" data-t="loja"><span>🏪</span>Loja</div><div class="chip big" data-t="oficina"><span>🔧</span>Oficina</div></div>
+      <div class="chips tipoChk" id="tipoChk"><div class="chip big on" data-t="loja"><span>🏪</span>Loja</div><div class="chip big" data-t="oficina"><span>🔧</span>L4</div></div>
       <div class="platehint" id="tipoDica" style="text-align:left">Loja: registra as avarias peça por peça.</div>
     </div>
     <div class="card">
@@ -381,10 +381,10 @@ body.pmode:before{display:none}
     <div id="lista"></div>
   </section>
 
-  <!-- Passo 2 · Oficina -->
+  <!-- Passo 2 · L4 -->
   <section id="s2o" class="hidden">
-    <p class="steplbl">PASSO 02 · OFICINA</p>
-    <h2>Situação do carro antes da oficina</h2>
+    <p class="steplbl">PASSO 02 · L4</p>
+    <h2>Situação do carro · L4</h2>
     <div class="card">
       <label class="f">Fotos ao redor do carro (mínimo 4)</label>
       <div class="tip" style="margin-bottom:10px">Dê a volta no carro: frente, lateral direita, traseira e lateral esquerda. Pode tirar mais fotos.</div>
@@ -900,7 +900,7 @@ function renderResumo(){
       <div><div style="font-family:Orbitron;font-size:26px;letter-spacing:.1em">${esc(laudo.placa)}</div>
       <small style="color:var(--mut)">${esc(laudo.loja)} · ${esc(reg)}${laudo.km?' · '+esc(laudo.km)+' km':''}</small></div>
       <div style="text-align:right"><b style="font-family:Orbitron;font-size:24px;color:var(--orange)">${laudo.fotos360.length}</b><br><small style="color:var(--mut)">foto(s) 360°</small></div></div>
-      <p class="steplbl" style="margin:16px 0 8px">→ CHECKLIST DE OFICINA</p>
+      <p class="steplbl" style="margin:16px 0 8px">→ CHECKLIST L4</p>
       <div class="av"><span class="dot" style="background:var(--orange)"></span><div><b>${esc(laudo.oficina.nome)}${laudo.oficina.categoria?' · '+esc(laudo.oficina.categoria):''}</b><small>Avaria ${laudo.origem==='Cliente'?'causada pelo cliente':'interna'}</small></div></div>
       <div class="thumbs" style="margin-top:10px">${laudo.fotos360.map(x=>`<img src="${x.f}" title="${esc(x.pos)}">`).join('')}</div>
       <small style="color:var(--mut);display:block;margin-top:10px">Responsável: ${esc(laudo.resp)}</small>`;
@@ -1002,7 +1002,7 @@ $('#btnFila').onclick=async()=>{
 };
 function linhasDe(laudos){
   const out=[]; laudos.forEach(p=>p.tipo==='oficina'?out.push({'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,
-    'Fornecedor':p.oficina?.categoria||'Oficina','Categoria':'Checklist Oficina','Peça/Local':'Entrada na oficina: '+(p.oficina?.nome||''),'Tipo de dano':'Avaria '+(p.origem||''),'Gravidade':'','Motivo do reparo':'',
+    'Fornecedor':p.oficina?.categoria||'L4','Categoria':'Checklist L4','Peça/Local':'Entrada na oficina: '+(p.oficina?.nome||''),'Tipo de dano':'Avaria '+(p.origem||''),'Gravidade':'','Motivo do reparo':'',
     'Descrição':p.obs||'','Fotos':(p.fotos360||[]).length,'Responsável':p.responsavel,'Obs. geral':p.obs,'Status':'Pendente'}):p.avarias.forEach((a,i)=>out.push({
     'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,
     'Fornecedor':a.fornecedor,'Categoria':a.categoria,'Peça/Local':a.peca,'Tipo de dano':a.tipo,'Gravidade':a.severidade,'Motivo do reparo':a.motivo,
@@ -1022,7 +1022,7 @@ function exportarExcel(rows,nome){
 
 /* Resumo WhatsApp */
 function textoResumo(p){
-  if(p.tipo==='oficina') return `*CHECKLIST DE OFICINA* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n🔧 ${p.oficina.nome}${p.oficina.categoria?' ('+p.oficina.categoria+')':''}\n⚠️ Avaria ${p.origem==='Cliente'?'causada pelo cliente':'interna'}\n📷 ${p.fotos360.length} foto(s) ao redor do carro${p.obs?'\nObs.: '+p.obs:''}`;
+  if(p.tipo==='oficina') return `*CHECKLIST L4* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n🔧 ${p.oficina.nome}${p.oficina.categoria?' ('+p.oficina.categoria+')':''}\n⚠️ Avaria ${p.origem==='Cliente'?'causada pelo cliente':'interna'}\n📷 ${p.fotos360.length} foto(s) ao redor do carro${p.obs?'\nObs.: '+p.obs:''}`;
   let t=`*LAUDO DE AVARIA* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n`;
   const g={}; p.avarias.forEach(a=>(g[a.fornecedor]=g[a.fornecedor]||[]).push(a));
   Object.entries(g).forEach(([f,as])=>{t+=`\n*→ ${f}*\n`;as.forEach(a=>t+=`• ${a.peca}: ${a.tipo} (${a.severidade})\n  Motivo: ${a.motivo}\n${a.descricao?'  '+a.descricao+'\n':''}`);});
@@ -1034,10 +1034,10 @@ $('#btnNovo').onclick=()=>{const keep={resp:laudo.resp,loja:laudo.loja};laudo=no
   $('#placa').value='';$('#placa').dispatchEvent(new Event('input'));$('#km').value='';$('#obs').value='';marcarTipo();irPara(1);};
 
 
-/* =================== CHECKLIST LOJA × OFICINA =================== */
+/* =================== CHECKLIST LOJA × L4 =================== */
 function marcarTipo(){
   document.querySelectorAll('#tipoChk .chip').forEach(c=>c.classList.toggle('on',c.dataset.t===laudo.tipo));
-  $('#tipoDica').textContent=laudo.tipo==='oficina'?'Oficina: fotos ao redor do carro, origem da avaria e a oficina de destino.':'Loja: registra as avarias peça por peça.';
+  $('#tipoDica').textContent=laudo.tipo==='oficina'?'L4: fotos ao redor do carro, origem da avaria e a oficina de destino.':'Loja: registra as avarias peça por peça.';
 }
 document.querySelectorAll('#tipoChk .chip').forEach(c=>c.onclick=()=>{laudo.tipo=c.dataset.t;marcarTipo();});
 
@@ -1145,7 +1145,7 @@ async function recentes(placa){
 }
 async function confirmarSemRepeticao(){
   const r=await recentes(laudo.placa); if(!r.length) return true;
-  const fmt=x=>`<b>${x.tipo==='oficina'?'Oficina':'Loja'}</b> · ${new Date(x.ts).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}${x.loja?' · '+esc(x.loja):''}${x.resp?' · '+esc(x.resp):''}`;
+  const fmt=x=>`<b>${x.tipo==='oficina'?'L4':'Loja'}</b> · ${new Date(x.ts).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}${x.loja?' · '+esc(x.loja):''}${x.resp?' · '+esc(x.resp):''}`;
   const v=await dialogo(`Já existe checklist desta placa`,`${r.length===1?'Já foi feito <b>1 checklist</b>':`Já foram feitos <b>${r.length} checklists</b>`} da placa <b>${esc(laudo.placa)}</b> nas últimas 24h:<br><br>${r.map(fmt).join('<br>')}<br><br>Quer fazer outro mesmo assim?`,
     [{t:'Cancelar',cls:'ghost',v:false},{t:'Fazer outro',cls:'orange',v:true}]);
   return v;
@@ -1190,7 +1190,7 @@ function restaurarRascunho(d){
     const d=await kvOp('get','atual');
     if(d&&d.laudo&&Date.now()-d.ts<3*864e5){
       const nf=(d.laudo.fotos360||[]).length+(d.laudo.avarias||[]).reduce((s,a)=>s+(a.fotos||[]).length,0)+((d.edit&&d.edit.fotos)||[]).length;
-      const v=await dialogo('Retomar de onde parou?',`Você deixou um laudo <b>${d.laudo.tipo==='oficina'?'de oficina':'de loja'}</b> em andamento${d.laudo.placa?` da placa <b>${esc(d.laudo.placa)}</b>`:''}${nf?` com <b>${nf} foto(s)</b>`:''}. Tudo foi guardado.`,
+      const v=await dialogo('Retomar de onde parou?',`Você deixou um laudo <b>${d.laudo.tipo==='oficina'?'L4':'de loja'}</b> em andamento${d.laudo.placa?` da placa <b>${esc(d.laudo.placa)}</b>`:''}${nf?` com <b>${nf} foto(s)</b>`:''}. Tudo foi guardado.`,
         [{t:'Descartar',cls:'ghost',v:'d'},{t:'Retomar',cls:'orange',v:'r'}]);
       if(v==='r') restaurarRascunho(d); else await kvOp('del','atual');
     }
