@@ -128,6 +128,11 @@ svg.car{width:100%;max-width:300px;height:auto;filter:drop-shadow(0 0 18px rgba(
 .hidden{display:none!important}
 .photos .ph .pos{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);color:#fff;font-size:9px;padding:2px 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .photos.g360 .ph,.photos.g360 .add{width:92px;height:92px}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;background:#1c140e;border:1px solid var(--cyan);border-radius:14px;max-height:260px;overflow:auto;box-shadow:0 12px 30px rgba(0,0,0,.55)}
+.sug button{display:flex;width:100%;justify-content:space-between;gap:10px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--txt);padding:12px 14px;font:inherit;font-size:14px;cursor:pointer}
+.sug button:last-child{border-bottom:0}.sug button:active,.sug button:hover{background:rgba(255,106,19,.16)}
+.sug b{color:var(--orange)}.sug small{color:var(--green);font-size:11px;white-space:nowrap}
+@media (orientation:landscape){.cam-hint{top:auto;bottom:calc(100px + env(safe-area-inset-bottom))}}
 .dlgbg{position:fixed;inset:0;background:rgba(0,0,0,.66);z-index:300;display:grid;place-items:center;padding:18px}
 .dlg{width:100%;max-width:420px;background:linear-gradient(180deg,#1c140e,#110c08);border:1px solid var(--line);border-radius:var(--r);padding:18px}
 .dlg h3{margin:0 0 8px;font-size:18px}.dlg .corpo{color:var(--mut);font-size:14px;line-height:1.45;margin-bottom:14px}.dlg .corpo b{color:var(--txt)}
@@ -393,8 +398,10 @@ body.pmode:before{display:none}
     <div class="card">
       <label class="f">Para qual oficina vai?</label>
       <div class="chips" id="ofCats"></div>
-      <input id="ofNome" list="ofLista" placeholder="Nome da oficina" autocomplete="off" style="margin-top:10px">
-      <datalist id="ofLista"></datalist>
+      <div style="position:relative;margin-top:10px">
+        <input id="ofNome" placeholder="Comece a digitar o nome da oficina" autocomplete="off" autocapitalize="characters" style="width:100%">
+        <div class="sug hidden" id="ofSug"></div>
+      </div>
       <div class="platehint" id="ofHint" style="text-align:left"></div>
     </div>
   </section>
@@ -1044,10 +1051,42 @@ function ofiAprender(nome,cat){
   o.n++; o.ult=Date.now(); if(cat) o.cats[cat]=(o.cats[cat]||0)+1;
   b[k]=o; try{localStorage.setItem(OFI_KEY,JSON.stringify(b));}catch(e){}
 }
-function ofiRanking(cat){
-  return Object.values(ofiLer()).sort((a,b)=>((cat&&b.cats[cat]||0)-(cat&&a.cats[cat]||0))||b.n-a.n||b.ult-a.ult);
+/* Fornecedores ativos (lista oficial) — aparecem como sugestão assim que a pessoa começa a digitar */
+const FORNECEDORES_ATIVOS=['P.W.AUTO CENTER','*FORNECEDOR INTERNO - LOJA MARGINAL TIETE - AUTO CENTER LUKAR LTDA','LUCIMARA DE SOUZA SILVA GARCIA ARACATUBA','AUTO CENTER GARAGEM GRINGA','LLT COMERCIO DE PECAS AUTOMOTIVAS LTDA EPP','CAR PRIME SOLUTIONS LTDA','PABLOS CAR','GARAGE 09 REPAROS AUTOMOTIVOS','JP AUTOMOTIVO','*FORNECEDOR INTERNO MARGINAL TIETE - WILCAR PRESTACAO DE SERVICOS AUTOMOTIVOS','WVA AUTOMOTIVA','*FORNECEDOR INTERNO - GR 7 FUNILARIA E PINTURA','ZANASO REPAR & CAR SERVICE','MONTE SIAO FUNILARIA E PINTURA','PRIME EVOLUTION PINTURA E ESTETICA AUTOMOTIVA LTDA','SEKURIT AUTO VIDRO JABAQUARA LTDA','MOVIDA SÃO PAULO CONGONHAS 1','ROCHA & CORREA CENTRO AUTOMOTIVO PECAS E SERVICOS LTDA','PILKINGTON OSASCO','CENTRO AUTOMOTIVO FAST REPAIR','CENTRAL CAR SERVIC','*** OFICINA INTERNA - EXPRESS AUTOMOTIVE','JCPRIME FUNILARIA E PINTURA LTDA','WF CENTRO AUTOMOTIVO','REPARACAO AUTOMOTIVA SONIC','*** OFICINA INTERNA - NEW WANDU','GREEN VEICULOS','THK SERVICOS AUTOMOTIVOS','MORETTI SOLUCOES AUTOMOTIVAS','REGINALDO RODRIGUES SIQUEIRA-ME','FORTE AUTO MECÂNICA','ATCAR','FIAT SINAL','ANDRETA II','MOVIDA *** OFICINA INTERNA ***','MAIS DISTRIBUIDORA DE VEICULOS S/A'];
+// chave de busca: sem acento, sem asteriscos, em maiúsculas
+const ofiBusca=n=>ofiKey(n).replace(/\*+/g,' ').replace(/\s+/g,' ').trim();
+const ATIVOS_KEY=new Map(FORNECEDORES_ATIVOS.map(n=>[ofiKey(n),n]));
+function ofiTodas(cat){
+  const m=new Map(FORNECEDORES_ATIVOS.map(n=>[ofiKey(n),{nome:n,ativo:true,n:0,cats:{}}]));
+  Object.entries(ofiLer()).forEach(([k,o])=>{const x=m.get(k); if(x){x.n=o.n;x.cats=o.cats;} else m.set(k,{nome:o.nome,ativo:false,n:o.n,cats:o.cats});});
+  return [...m.values()].sort((a,b)=>((cat&&(b.cats[cat]||0))-(cat&&(a.cats[cat]||0)))||b.n-a.n||a.nome.localeCompare(b.nome,'pt-BR'));
+}
+// começa pelo início do nome → começa por uma palavra → contém
+function ofiSugerir(texto,cat){
+  const q=ofiBusca(texto), todas=ofiTodas(cat); if(!q) return todas.slice(0,8);
+  const pts=o=>{const b=ofiBusca(o.nome); if(b.startsWith(q)) return 0; if(b.split(' ').some(w=>w.startsWith(q))) return 1; return b.includes(q)?2:9;};
+  return todas.map(o=>[pts(o),o]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).slice(0,6);
 }
 function ofiCatDe(nome){ const o=ofiLer()[ofiKey(nome)]; if(!o) return ''; return Object.entries(o.cats).sort((a,b)=>b[1]-a[1])[0]?.[0]||''; }
+function ofiHint(){
+  const k=ofiKey(laudo.oficina.nome), h=$('#ofHint'); let t='',ok=false;
+  if(k){ if(ATIVOS_KEY.has(k)){t='✓ Fornecedor ativo';ok=true;} else if(ofiLer()[k]){t=`✓ Oficina já usada ${ofiLer()[k].n}×`;ok=true;} else t='Oficina fora da lista: será lembrada nas próximas vezes'; }
+  h.textContent=t; h.className='platehint'+(ok?' ok':'');
+}
+function mostrarSug(){
+  const box=$('#ofSug'), lista=ofiSugerir($('#ofNome').value,laudo.oficina.categoria);
+  box.innerHTML=''; 
+  if(!lista.length||(lista.length===1&&ofiKey(lista[0].nome)===ofiKey($('#ofNome').value))){box.classList.add('hidden');return;}
+  lista.forEach(o=>{const b=el('button',{type:'button'},`<span>${esc(o.nome)}</span>${o.ativo?'<small>ativo</small>':''}`);
+    b.onmousedown=b.ontouchstart=e=>e.preventDefault(); // não tira o foco do campo antes do clique
+    b.onclick=()=>escolherOficina(o.nome); box.append(b);});
+  box.classList.remove('hidden');
+}
+function escolherOficina(nome){
+  laudo.oficina.nome=nome; $('#ofNome').value=nome; $('#ofSug').classList.add('hidden');
+  if(!laudo.oficina.categoria){const c=ofiCatDe(nome); if(c) laudo.oficina.categoria=c;}
+  renderOficina(); salvarRascunhoAgora();
+}
 function renderOficina(){
   const box=$('#ofFotos'); box.innerHTML='';
   laudo.fotos360.forEach((x,i)=>{const p=el('div',{className:'ph'},`<img src="${x.f}"><span class="pos">${esc(x.pos)}</span><button>×</button>`);
@@ -1061,18 +1100,12 @@ function renderOficina(){
   const cg=$('#ofCats'); cg.innerHTML='';
   OFI_CATS.forEach(c0=>{const c=el('div',{className:'chip'+(laudo.oficina.categoria===c0?' on':'')},esc(c0));
     c.onclick=()=>{laudo.oficina.categoria=laudo.oficina.categoria===c0?'':c0;renderOficina();};cg.append(c);});
-  $('#ofNome').value=laudo.oficina.nome;
-  const dl=$('#ofLista'); dl.innerHTML=''; ofiRanking(laudo.oficina.categoria).slice(0,30).forEach(o=>dl.append(el('option',{value:o.nome})));
-  const q=ofiKey(laudo.oficina.nome), conhecida=q&&ofiLer()[q];
-  $('#ofHint').textContent=conhecida?`✓ Oficina já usada ${conhecida.n}×`:(q?'Oficina nova: será lembrada nas próximas vezes':'Escolha a categoria para ver sugestões');
-  $('#ofHint').className='platehint'+(conhecida?' ok':'');
+  if($('#ofNome')!==document.activeElement) $('#ofNome').value=laudo.oficina.nome;
+  ofiHint();
 }
-$('#ofNome').addEventListener('input',e=>{
-  laudo.oficina.nome=e.target.value;
-  if(!laudo.oficina.categoria){const c=ofiCatDe(e.target.value); if(c){laudo.oficina.categoria=c;renderOficina();$('#ofNome').focus();return;}}
-  const q=ofiKey(e.target.value), k=q&&ofiLer()[q];
-  $('#ofHint').textContent=k?`✓ Oficina já usada ${k.n}×`:(q?'Oficina nova: será lembrada nas próximas vezes':''); $('#ofHint').className='platehint'+(k?' ok':'');
-});
+$('#ofNome').addEventListener('input',e=>{ laudo.oficina.nome=e.target.value; ofiHint(); mostrarSug(); });
+$('#ofNome').addEventListener('focus',mostrarSug);
+$('#ofNome').addEventListener('blur',()=>setTimeout(()=>$('#ofSug').classList.add('hidden'),150));
 
 /* Diálogo próprio (confirm() nem sempre aparece dentro do app) */
 function dialogo(titulo,html,botoes){
