@@ -134,6 +134,32 @@ svg.car{width:100%;max-width:300px;height:auto;filter:drop-shadow(0 0 18px rgba(
 .sug button:last-child{border-bottom:0}.sug button:active,.sug button:hover{background:rgba(255,106,19,.16)}
 .sug b{color:var(--orange)}.sug small{color:var(--green);font-size:11px;white-space:nowrap}
 @media (orientation:landscape){.cam-hint{top:auto;bottom:calc(100px + env(safe-area-inset-bottom))}}
+.gate{position:fixed;inset:0;z-index:1000;background:radial-gradient(900px 500px at 85% -10%,rgba(255,106,19,.28),transparent 60%),#0d0a08;display:grid;place-items:center;padding:20px}
+.gate-box{width:100%;max-width:360px;text-align:center}
+.gate-box .logo{margin:0 auto 14px;width:56px;height:56px;font-size:24px;border-radius:16px}
+.gate-box h2{margin:0 0 4px}.gate-box p{color:var(--mut);margin:0 0 16px;font-size:14px}
+.gate-box input{width:100%;text-align:center;font-size:18px;letter-spacing:.08em}
+.pm-views{display:flex;gap:6px;margin:0 0 14px;border-bottom:1px solid var(--b)}
+.pm-view{padding:10px 16px;border:0;background:none;font:700 14px Inter,sans-serif;color:var(--m);border-bottom:3px solid transparent;cursor:pointer}
+.pm-view.on{color:var(--od);border-bottom-color:var(--o)}
+.pg-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:14px}
+.pg-card{background:#fff;border:1px solid var(--b);border-radius:14px;padding:16px;overflow:auto}
+.pg-card h3{margin:0 0 10px;font-size:15px}.pg-card small.pm-mut{display:block;margin:-6px 0 10px}
+.pg-tab{width:100%;border-collapse:collapse;font-size:13px}.pg-tab th{text-align:left;color:var(--m);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--b)}
+.pg-tab td{padding:7px 8px;border-bottom:1px solid #f1eeeb}.pg-tab td.n,.pg-tab th.n{text-align:right}.pm .pg-fixo{min-width:0;table-layout:fixed}.pm .pg-tab th,.pm .pg-tab td{padding:7px 8px}.pm .pg-fixo td,.pm .pg-fixo th{padding:7px 4px}.pg-fixo td,.pg-fixo th{padding-left:4px;padding-right:4px;overflow-wrap:anywhere}.pg-tab tr[data-placa]{cursor:pointer}.pg-tab tr[data-placa]:hover td{background:#fff8f3}
+.pg-bars{display:flex;align-items:flex-end;gap:6px;height:140px;padding-top:6px}
+.pg-bar{flex:1;display:flex;flex-direction:column-reverse;align-items:stretch;height:100%;position:relative;min-width:14px}
+.pg-bar i{display:block}.pg-bar .l{background:#ff6a13}.pg-bar .o{background:#1d5fd1}
+.pg-bar small{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--m)}
+.pg-leg{margin-top:24px;font-size:12px;color:var(--m)}.pg-leg b{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin:0 4px 0 10px}
+.pg-chips{display:flex;flex-wrap:wrap;gap:8px}
+.pg-chip{border:1px solid var(--b);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.pg-chip i{font-style:normal;font-weight:700;color:var(--od)}.pg-chip.on{background:var(--o);border-color:var(--o);color:#fff}.pg-chip.on i{color:#fff}
+.pg-vet{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pg-flag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#fff4d6;color:#9a6700}
+.pg-flag.no{background:#f1f2f4;color:#5b6270}.pg-flag.ok{background:#e5f7ee;color:#127a46}
+.pg-filtros{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px}.pg-filtros input,.pg-filtros select{padding:8px 10px;border:1px solid var(--b);border-radius:10px;font:inherit;font-size:13px}
+@media(max-width:900px){.pg-grid{grid-template-columns:1fr}}
 .dlgbg{position:fixed;inset:0;background:rgba(0,0,0,.66);z-index:300;display:grid;place-items:center;padding:18px}
 .dlg{width:100%;max-width:420px;background:linear-gradient(180deg,#1c140e,#110c08);border:1px solid var(--line);border-radius:var(--r);padding:18px}
 .dlg h3{margin:0 0 8px;font-size:18px}.dlg .corpo{color:var(--mut);font-size:14px;line-height:1.45;margin-bottom:14px}.dlg .corpo b{color:var(--txt)}
@@ -285,6 +311,8 @@ body.pmode:before{display:none}
 </head>
 <body>
 <div class="toast" id="toast"></div>
+<div class="gate hidden" id="gate"><div class="gate-box"><div class="logo">M</div><h2>Laudo de Avaria</h2><p>Digite a senha para entrar</p>
+  <input id="gateSenha" type="password" placeholder="Senha" autocomplete="off" autocapitalize="none"><div class="err" id="gateErr" style="margin:8px 0"></div><button class="btn orange" id="gateOk" type="button">Entrar</button></div></div>
 <div class="dlgbg hidden" id="dlgbg"><div class="dlg" role="dialog" aria-modal="true"><h3 id="dlgT"></h3><div class="corpo" id="dlgB"></div><div class="row" id="dlgBtns"></div></div></div>
 
 <!-- ================= FORMULÁRIO ================= -->
@@ -517,6 +545,9 @@ body.pmode:before{display:none}
       <div class="pm-err" id="pErr"></div>
     </div>
     <div id="pBody" class="hidden">
+      <div class="pm-views" id="pViews"><button class="pm-view on" data-v="geral" type="button">Visão geral</button><button class="pm-view" data-v="lista" type="button">Avarias</button></div>
+      <div id="pGeral"></div>
+      <div id="pLista" class="hidden">
       <div class="pm-kpis" id="pKpis"></div>
       <div class="pm-forn" id="pForn"></div>
       <div class="pm-tabs" id="pTabs"></div>
@@ -531,6 +562,7 @@ body.pmode:before{display:none}
         <th style="width:84px">Foto</th><th>Placa</th><th>Peça / dano</th><th>Fornecedor</th><th>Gravidade</th><th>Loja</th><th>Registrado</th><th>Status</th>
       </tr></thead><tbody id="pRows"></tbody></table></div>
       <div class="pm-foot" id="pFoot"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -1204,7 +1236,7 @@ const STATUS=['Pendente','Enviado ao fornecedor','Em reparo','Concluído','Recus
 const STC={'Pendente':['#fff4d6','#9a6700'],'Enviado ao fornecedor':['#e8f0ff','#1d5fd1'],'Em reparo':['#f1eaff','#6b3fd1'],'Concluído':['#e5f7ee','#127a46'],'Recusado':['#f1f2f4','#5b6270']};
 const SVC={'Grave':['#fdebee','#c81e3a'],'Moderada':['#fff4d6','#9a6700'],'Leve':['#e5f7ee','#127a46']};
 const pill=(v,m)=>{const c=(m[v]||['#f1f2f4','#5b6270']);return `<span class="pill2" style="background:${c[0]};color:${c[1]}">${esc(v||'—')}</span>`;};
-let pData=[], stTab='', fornSel='';
+let pData=[], pLaudos=[], stTab='', fornSel='', pView='geral';
 function initPainel(){
   document.body.classList.add('pmode'); document.documentElement.style.background='#f5f3f1';
   $('#app').classList.add('hidden');$('#bar').classList.add('hidden');$('#painel').classList.remove('hidden');$('#localBanner').classList.add('hidden');
@@ -1251,8 +1283,8 @@ async function carregarGH(){
     const laudos=[]; let i=0;
     await Promise.all(Array.from({length:6},async()=>{while(i<arqs.length){const a=arqs[i++];
       try{const l=JSON.parse(await gh('contents/'+a.path,{raw:true}));l._path=a.path;laudos.push(l);}catch(e){}}}));
-    pData=[]; ghFiles={};
-    laudos.forEach(l=>l.avarias.forEach((a,i)=>{const id=a.id||`${l.protocolo}-${i+1}`; ghFiles[id]=l._path;
+    pData=[]; ghFiles={}; pLaudos=laudos.map(l=>({...l,avarias:l.avarias||[],_oficina:l.tipo==='oficina'}));
+    laudos.forEach(l=>(l.avarias||[]).forEach((a,i)=>{const id=a.id||`${l.protocolo}-${i+1}`; ghFiles[id]=l._path;
       pData.push({'ID':id,'Protocolo':l.protocolo,'Data/Hora':l.dataHora,'Placa':l.placa,'Loja':l.loja,'Regional':l.regional,'KM':l.km,
         'Fornecedor':a.fornecedor,'Categoria':a.categoria,'Peça/Local':a.peca,'Tipo de dano':a.tipo,'Gravidade':a.severidade,'Motivo do reparo':a.motivo,
         'Descrição':a.descricao,'Fotos':(a.fotos||[]).map(f=>`https://github.com/${GH.owner}/${GH.repo}/blob/${GH.branch}/${f}`).join('\n'),
@@ -1282,7 +1314,7 @@ function pronto(){
   pData.sort((a,b)=>String(b['Data/Hora']).localeCompare(String(a['Data/Hora'])));
   $('#pLogin').classList.add('hidden'); $('#pBody').classList.remove('hidden');
   $('#pSync').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  preencherFiltros(); renderPainel();
+  preencherFiltros(); renderPainel(); renderGeral();
 }
 function preencherFiltros(){
   const fill=(sel,vals,lbl)=>{const s=$(sel),cur=s.value;s.innerHTML=`<option value="">${lbl}</option>`+[...new Set(vals)].filter(Boolean).sort().map(v=>`<option>${esc(v)}</option>`).join('');s.value=cur;};
@@ -1336,6 +1368,147 @@ $('#pExport').onclick=()=>{
   if(!rs.length) return toast('Nada para exportar');
   exportarExcel(rs,'avarias-fornecedores');
 };
+
+
+/* =================== VISÃO GERAL (dashboard) =================== */
+const norm=v=>String(v??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const placaKey=v=>String(v??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const nomeTipo=l=>l._oficina?'L4':'Loja';
+let gPer='30', gBusca='', gStatus='', gChip='';
+/* ---- Vetor (situação de frota): fica só neste navegador (IndexedDB) ---- */
+let vetor=null; // {map:Map(placa→{st,filial,reg,ult,mod}), arquivo, ts, n}
+function csvLinhas(txt){ // quebra CSV com ';' respeitando aspas
+  const rows=[]; let row=[],f='',q=false;
+  for(let i=0;i<txt.length;i++){const c=txt[i];
+    if(q){ if(c==='"'){ if(txt[i+1]==='"'){f+='"';i++;} else q=false; } else f+=c; }
+    else if(c==='"') q=true;
+    else if(c===';'){row.push(f);f='';}
+    else if(c==='\n'){row.push(f);rows.push(row);row=[];f='';}
+    else if(c!=='\r') f+=c; }
+  if(f||row.length){row.push(f);rows.push(row);}
+  return rows;
+}
+function dataBR(v){ // "05/12/2026 08:36" · ISO · serial do Excel → ms
+  if(v==null||v==='') return null;
+  if(typeof v==='number'&&v>20000&&v<80000) return Math.round((v-25569)*864e5);
+  const t=String(v).trim(); let m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T]+(\d{1,2}):(\d{2}))?/);
+  if(m) return new Date(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0)).getTime();
+  const x=Date.parse(t); return isNaN(x)?null:x;
+}
+function vetorDeLinhas(linhas){
+  const h=linhas[0].map(norm), at=(...n)=>{for(const x of n){const i=h.indexOf(x);if(i>=0)return i;}return -1;};
+  const iP=at('placa'), iS=at('status','status atual'), iF=at('filial atual','filial'), iR=at('regiao','região'), iU=at('ult. movim.','últ. movim.','ult movim','ultima movimentacao','última movimentação'), iM=at('modelo');
+  if(iP<0||iS<0) throw new Error('não achei as colunas Placa e Status — é o arquivo "Relação de Frotas" do Vetor?');
+  const map=new Map();
+  for(let i=1;i<linhas.length;i++){const c=linhas[i],p=placaKey(c[iP]); if(!p) continue;
+    map.set(p,{st:String(c[iS]||'').trim(),filial:iF>=0?String(c[iF]||'').trim():'',reg:iR>=0?String(c[iR]||'').trim():'',ult:iU>=0?dataBR(c[iU]):null,mod:iM>=0?String(c[iM]||'').trim():''});}
+  return map;
+}
+async function vetorDeArquivo(f){
+  const buf=await f.arrayBuffer(); let linhas;
+  if(/\.xlsx?$/i.test(f.name)){
+    if(!window.XLSX) throw new Error('o leitor de Excel ainda não carregou — use o .csv ou tente de novo');
+    const wb=XLSX.read(buf,{type:'array',cellDates:false}); linhas=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:true});
+  } else { let t; try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){t=new TextDecoder('windows-1252').decode(buf);} linhas=csvLinhas(t); }
+  if(!linhas.length) throw new Error('arquivo vazio');
+  const map=vetorDeLinhas(linhas);
+  return {map,arquivo:f.name,ts:f.lastModified||Date.now(),n:map.size};
+}
+const vetorGravar=async v=>{const o=v?{arquivo:v.arquivo,ts:v.ts,n:v.n,dados:[...v.map].map(([p,x])=>[p,x.st,x.filial,x.reg,x.ult,x.mod])}:null; try{ await (o?kvOp('put','vetor',o):kvOp('del','vetor')); }catch(e){ toast('Não consegui guardar o Vetor neste navegador'); }};
+async function vetorCarregar(){
+  try{ const o=await kvOp('get','vetor'); if(o&&o.dados) vetor={arquivo:o.arquivo,ts:o.ts,n:o.n,map:new Map(o.dados.map(([p,st,filial,reg,ult,mod])=>[p,{st,filial,reg,ult,mod}]))}; }catch(e){}
+}
+vetorCarregar().then(()=>{ if(pView==='geral'&&pLaudos.length) renderGeral(); });
+
+function dadosGeral(){
+  const per=gPer==='todos'?0:+gPer, ini=per?(per===1?new Date().setHours(0,0,0,0):Date.now()-per*864e5):0;
+  const L=pLaudos.filter(l=>!ini||Date.parse(l.dataHora)>=ini);
+  const porPlaca=new Map();
+  L.forEach(l=>{const k=placaKey(l.placa); if(!porPlaca.has(k)) porPlaca.set(k,{placa:k,laudos:[]}); porPlaca.get(k).laudos.push(l);});
+  porPlaca.forEach(x=>{x.laudos.sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora)); x.ult=x.laudos[0]; x.vet=vetor?vetor.map.get(x.placa)||null:null;
+    x.mov=!!(x.vet&&x.vet.ult&&x.vet.ult>Date.parse(x.ult.dataHora)); x.tipos=[...new Set(x.laudos.map(nomeTipo))];});
+  return {L,placas:[...porPlaca.values()].sort((a,b)=>Date.parse(b.ult.dataHora)-Date.parse(a.ult.dataHora))};
+}
+const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4); if(m<1) return 'agora'; if(m<60) return `há ${m} min`; const h=Math.round(m/60); if(h<24) return `há ${h} h`; const d=Math.round(h/24); return `há ${d} d`;};
+function agrupar(L,chave,rot){
+  const m=new Map();
+  L.forEach(l=>{const k=norm(chave(l))||'—'; if(!m.has(k)) m.set(k,{nomes:{},laudos:0,placas:new Set(),loja:0,l4:0,ult:0}); const x=m.get(k);
+    const n=rot(l); x.nomes[n]=(x.nomes[n]||0)+1; x.laudos++; x.placas.add(placaKey(l.placa)); l._oficina?x.l4++:x.loja++; x.ult=Math.max(x.ult,Date.parse(l.dataHora)||0);});
+  return [...m.values()].map(x=>({nome:Object.entries(x.nomes).sort((a,b)=>b[1]-a[1])[0][0],...x,placas:x.placas.size})).sort((a,b)=>b.laudos-a.laudos||b.ult-a.ult);
+}
+function renderGeral(){
+  const box=$('#pGeral'); if(!box) return;
+  if(!GH_ON){ box.innerHTML='<div class="pm-card"><b>Visão geral</b><div class="pm-mut" style="margin-top:6px">Disponível quando o painel está ligado ao GitHub (token salvo).</div></div>'; return; }
+  const {L,placas}=dadosGeral();
+  const nFotos=L.reduce((s,l)=>s+(l._oficina?(l.fotos360||[]).length:(l.avarias||[]).reduce((t,a)=>t+(a.fotos||[]).length,0)),0);
+  const frotas=agrupar(L,l=>l.responsavel,l=>String(l.responsavel||'—').trim()), lojas=agrupar(L,l=>l.loja,l=>l.loja||'—');
+  const hoje0=new Date().setHours(0,0,0,0), nHoje=pLaudos.filter(l=>Date.parse(l.dataHora)>=hoje0).length;
+  const kpis=[['Laudos',L.length,'#ff6a13',`${L.filter(l=>!l._oficina).length} Loja · ${L.filter(l=>l._oficina).length} L4`],['Placas',placas.length,'#1d5fd1','veículos diferentes'],['Quem lança',frotas.filter(f=>f.nome!=='—').length,'#6b3fd1','frotas com laudo'],['Lojas',lojas.filter(f=>f.nome!=='—').length,'#127a46','lojas com laudo'],['Fotos',nFotos,'#e0a100','enviadas'],['Hoje',nHoje,'#c81e3a','laudos lançados hoje']];
+  // laudos por dia (14 dias)
+  const dias=[]; for(let i=13;i>=0;i--){const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i); dias.push({t:+d,loja:0,l4:0,rot:`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`});}
+  pLaudos.forEach(l=>{const t=new Date(l.dataHora).setHours(0,0,0,0),d=dias.find(x=>x.t===t); if(d) l._oficina?d.l4++:d.loja++;});
+  const maxD=Math.max(1,...dias.map(d=>d.loja+d.l4));
+  // vetor
+  const comVet=placas.filter(p=>p.vet), semVet=placas.filter(p=>vetor&&!p.vet), mov=placas.filter(p=>p.mov);
+  const porSt={}; comVet.forEach(p=>porSt[p.vet.st]=(porSt[p.vet.st]||0)+1);
+  const stOrd=Object.entries(porSt).sort((a,b)=>b[1]-a[1]);
+  let lista=placas.filter(p=>(!gStatus||(gStatus==='__sem'?(vetor&&!p.vet):gStatus==='__mov'?p.mov:p.vet&&p.vet.st===gStatus))&&(!gBusca||[p.placa,...p.laudos.map(l=>l.loja),...p.laudos.map(l=>l.responsavel)].some(v=>norm(v).includes(norm(gBusca)))));
+  const vetBox=`<div class="pm-card"><div class="pg-vet"><div style="flex:1;min-width:240px"><b>Situação de frota (Vetor)</b><div class="pm-mut" style="font-size:12.5px;margin-top:2px">${vetor?`${esc(vetor.arquivo)} · ${vetor.n.toLocaleString('pt-BR')} placas · arquivo de ${esc(fmtData(vetor.ts))}`:'Suba o arquivo "Relação de Frotas" do Vetor para ver, ao lado de cada placa lançada, o status em que ela está.'}</div></div>
+      <label class="pm-btn pri" for="gVetorFile" style="cursor:pointer">⬆ ${vetor?'Trocar':'Subir'} arquivo do Vetor</label><input type="file" id="gVetorFile" accept=".csv,.xlsx,.xls,.txt" class="hidden">${vetor?'<button class="pm-btn" id="gVetorLimpar" type="button">Remover</button>':''}</div>
+      <div class="pm-mut" id="gVetorMsg" style="font-size:12.5px;margin-top:6px"></div>${vetor?`<div class="pm-mut" style="font-size:12px;margin-top:6px">O arquivo fica só neste navegador e nunca é enviado para lugar nenhum.</div>`:''}</div>`;
+  const chipsSt=vetor?`<div class="pg-card" style="grid-column:1/-1"><h3>Placas lançadas × status no Vetor</h3><div class="pg-chips">${stOrd.map(([s,n])=>`<div class="pg-chip ${gStatus===s?'on':''}" data-st="${esc(s)}">${esc(s)} <i>${n}</i></div>`).join('')}
+      ${mov.length?`<div class="pg-chip ${gStatus==='__mov'?'on':''}" data-st="__mov">Movimentadas depois do laudo <i>${mov.length}</i></div>`:''}${semVet.length?`<div class="pg-chip ${gStatus==='__sem'?'on':''}" data-st="__sem">Fora do arquivo do Vetor <i>${semVet.length}</i></div>`:''}</div></div>`:'';
+  const tabQuem=(arr,t)=>`<table class="pg-tab pg-fixo"><colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:10%"><col style="width:9%"><col style="width:21%"></colgroup><thead><tr><th>${t}</th><th class="n">Laudos</th><th class="n">Placas</th><th class="n">Loja</th><th class="n">L4</th><th>Última</th></tr></thead><tbody>${arr.slice(0,12).map(x=>`<tr><td><b style="font-weight:600">${esc(x.nome)}</b></td><td class="n">${x.laudos}</td><td class="n">${x.placas}</td><td class="n">${x.loja||'·'}</td><td class="n">${x.l4||'·'}</td><td>${x.ult?ago(x.ult):'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="pm-mut">Sem laudos no período.</td></tr>'}</tbody></table>`;
+  box.innerHTML=`${vetBox}
+    <div class="pg-filtros" style="margin-top:4px"><select id="gPer"><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="todos">Todo o período</option></select></div>
+    <div class="pm-kpis">${kpis.map(([l,v,c,sub])=>`<div class="pm-kpi" style="--c:${c}"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`).join('')}</div>
+    <div class="pg-grid">
+      <div class="pg-card" style="grid-column:1/-1"><h3>Laudos por dia (últimos 14 dias)</h3><div class="pg-bars">${dias.map(d=>`<div class="pg-bar" title="${d.rot}: ${d.loja} Loja · ${d.l4} L4"><i class="o" style="height:${d.l4/maxD*100}%"></i><i class="l" style="height:${d.loja/maxD*100}%"></i><small>${d.rot.slice(0,2)}</small></div>`).join('')}</div><div class="pg-leg"><b style="background:#ff6a13"></b>Loja<b style="background:#1d5fd1"></b>L4</div></div>
+      <div class="pg-card"><h3>Quem está lançando</h3>${tabQuem(frotas,'Frota')}</div>
+      <div class="pg-card"><h3>Lojas</h3>${tabQuem(lojas,'Loja')}</div>
+      ${chipsSt}
+    </div>
+    <div class="pg-card" style="margin-top:14px"><h3>Placas lançadas (${lista.length})</h3>
+      <div class="pg-filtros"><input id="gBusca" placeholder="🔍 Placa, loja ou frota" value="${esc(gBusca)}"><button class="pm-btn" id="gExport" type="button">⬇ Exportar Excel</button>${gStatus?'<button class="pm-btn" id="gLimparSt" type="button">Limpar filtro do Vetor</button>':''}</div>
+      <table class="pg-tab"><thead><tr><th>Placa</th><th>Tipo</th><th class="n">Laudos</th><th>Último laudo</th><th>Loja · frota</th><th>Status no Vetor</th><th>Filial no Vetor</th><th>Últ. movimento</th></tr></thead><tbody>
+      ${lista.slice(0,150).map(p=>{const v=p.vet,u=p.ult;return `<tr data-placa="${esc(p.placa)}"><td><span class="ptag">${esc(p.placa)}</span></td><td>${p.tipos.map(t=>`<span class="pill2" style="background:${t==='L4'?'#e8f0ff':'#fff4d6'};color:${t==='L4'?'#1d5fd1':'#9a6700'}">${t}</span>`).join(' ')}</td><td class="n">${p.laudos.length}</td><td>${esc(fmtData(u.dataHora))}</td><td>${esc(u.loja)}<small style="display:block;color:var(--m)">${esc(u.responsavel||'')}</small></td>
+        <td>${!vetor?'<span class="pm-mut">—</span>':v?`<b style="font-weight:600">${esc(v.st)}</b>`:'<span class="pg-flag no">fora do arquivo</span>'}</td><td>${v?esc(v.filial):''}</td><td>${v&&v.ult?`${esc(fmtData(v.ult))} ${p.mov?'<span class="pg-flag">depois do laudo</span>':''}`:''}</td></tr>`;}).join('')||'<tr><td colspan="8" class="pm-mut">Nenhuma placa com este filtro.</td></tr>'}</tbody></table>
+      ${lista.length>150?`<div class="pm-mut" style="margin-top:8px">Mostrando 150 de ${lista.length}: use a busca ou o Excel.</div>`:''}</div>`;
+  $('#gPer').value=gPer;
+  $('#gPer').onchange=e=>{gPer=e.target.value;renderGeral();};
+  const bu=$('#gBusca'); bu.oninput=()=>{gBusca=bu.value;clearTimeout(bu._t);bu._t=setTimeout(()=>{renderGeral();const n=$('#gBusca');n.focus();n.setSelectionRange(n.value.length,n.value.length);},300);};
+  box.querySelectorAll('.pg-chip').forEach(c=>c.onclick=()=>{gStatus=gStatus===c.dataset.st?'':c.dataset.st;renderGeral();});
+  if($('#gLimparSt')) $('#gLimparSt').onclick=()=>{gStatus='';renderGeral();};
+  box.querySelectorAll('tr[data-placa]').forEach(tr=>tr.onclick=()=>abrirPlaca(tr.dataset.placa));
+  $('#gExport').onclick=()=>{
+    const rs=lista.map(p=>({'Placa':p.placa,'Tipos':p.tipos.join(' + '),'Laudos':p.laudos.length,'Último laudo':fmtData(p.ult.dataHora),'Loja':p.ult.loja,'Frota':p.ult.responsavel,'Status no Vetor':p.vet?p.vet.st:(vetor?'Fora do arquivo':''),'Filial no Vetor':p.vet?p.vet.filial:'','Últ. movimento':p.vet&&p.vet.ult?fmtData(p.vet.ult):'','Movimentada depois do laudo':p.mov?'Sim':''}));
+    if(!rs.length) return toast('Nada para exportar'); exportarExcel(rs,'placas-lancadas');};
+  $('#gVetorFile').onchange=async e=>{const f=e.target.files[0]; e.target.value=''; if(!f) return; $('#gVetorMsg').textContent='Lendo o arquivo…';
+    try{ vetor=await vetorDeArquivo(f); await vetorGravar(vetor); toast(`Vetor: ${vetor.n.toLocaleString('pt-BR')} placas ✓`); renderGeral(); }
+    catch(err){ $('#gVetorMsg').textContent='Não consegui ler: '+err.message; } };
+  if($('#gVetorLimpar')) $('#gVetorLimpar').onclick=async()=>{vetor=null;await vetorGravar(null);renderGeral();};
+}
+/* ---- ficha da placa (todos os laudos + status no Vetor) ---- */
+function abrirPlaca(placa){
+  const p=dadosGeral().placas.find(x=>x.placa===placa)||{placa,laudos:pLaudos.filter(l=>placaKey(l.placa)===placa),vet:vetor?vetor.map.get(placa):null};
+  const v=p.vet, todos=pLaudos.filter(l=>placaKey(l.placa)===placa).sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora));
+  const campo=(l,x)=>`<div><small>${l}</small><b>${esc(x||'—')}</b></div>`;
+  const fotosDe=l=>l._oficina?(l.fotos360||[]).map(x=>({p:typeof x==='string'?x:x.foto,pos:x.pos||''})):(l.avarias||[]).flatMap(a=>(a.fotos||[]).map(f=>({p:f,pos:a.peca})));
+  $('#drawer').innerHTML=`<div class="dr-head"><div><span class="ptag" style="font-size:16px">${esc(placa)}</span><h3>${todos.length} laudo(s)</h3></div><button class="dr-x" id="drX">✕</button></div>
+   <div class="dr-sec"><h4>Situação no Vetor</h4>${vetor?(v?`<div class="dr-grid">${campo('Status',v.st)}${campo('Filial',v.filial)}${campo('Regional',v.reg)}${campo('Modelo',v.mod)}${campo('Últ. movimento',v.ult?fmtData(v.ult):'')}${campo('Arquivo',fmtData(vetor.ts))}</div>${v.ult&&todos[0]&&v.ult>Date.parse(todos[0].dataHora)?'<div style="margin-top:8px"><span class="pg-flag">movimentada depois do último laudo</span></div>':''}`:'<div class="pm-mut">Placa fora do arquivo do Vetor carregado.</div>'):'<div class="pm-mut">Suba o arquivo do Vetor na Visão geral para ver o status.</div>'}</div>
+   ${todos.map((l,i)=>{const fs=fotosDe(l);return `<div class="dr-sec"><h4>${nomeTipo(l)} · ${esc(fmtData(l.dataHora))}</h4><div class="pm-mut" style="margin-bottom:8px">${esc(l.loja)} · ${esc(l.responsavel||'')}${l.km?` · ${esc(l.km)} km`:''}</div>
+     ${l._oficina?`<div class="dr-desc"><b style="color:#1d5fd1">Avaria ${l.origem==='Cliente'?'causada pelo cliente':'interna'}</b><br>Oficina: ${esc((l.oficina||{}).nome||'—')}${(l.oficina||{}).categoria?` (${esc(l.oficina.categoria)})`:''}</div>`:(l.avarias||[]).map(a=>`<div class="dr-desc" style="margin-bottom:6px"><b>${esc(a.peca)} · ${esc(a.tipo)}</b> ${pill(a.severidade,SVC)}<br><span class="pm-mut">${esc(a.motivo||'')}${a.descricao?' — '+esc(a.descricao):''}</span></div>`).join('')}
+     ${l.obs?`<div class="pm-mut" style="margin-top:6px">Obs.: ${esc(l.obs)}</div>`:''}
+     ${fs.length?`<div class="dr-fotos" style="margin-top:8px">${fs.map((f,j)=>`<div class="f" data-foto="${esc(f.p)}" data-l="${i}" data-j="${j}" title="${esc(f.pos)}">…</div>`).join('')}</div>`:''}</div>`;}).join('')}`;
+  $('#drawer').classList.add('open'); $('#dBg').classList.add('open'); $('#drX').onclick=fecharFicha;
+  $('#drawer').querySelectorAll('.dr-fotos .f').forEach(el=>el.onclick=()=>{const l=todos[+el.dataset.l],fs=fotosDe(l),j=+el.dataset.j;
+    abrirLB(fs.map(f=>f.p),j,{'Placa':placa,'Peça/Local':nomeTipo(l)+(fs[j].pos?' · '+fs[j].pos:'')});});
+  carregarThumbs($('#drawer'));
+}
+$('#pViews').querySelectorAll('.pm-view').forEach(b=>b.onclick=()=>{pView=b.dataset.v;
+  $('#pViews').querySelectorAll('.pm-view').forEach(x=>x.classList.toggle('on',x===b));
+  $('#pGeral').classList.toggle('hidden',pView!=='geral'); $('#pLista').classList.toggle('hidden',pView!=='lista');
+  if(pView==='geral') renderGeral();});
 
 /* ---- ficha da avaria ---- */
 let fichaId=null;
@@ -1411,6 +1584,23 @@ window.voltarApp=()=>{
   if($('#sheet').classList.contains('open')){fecharSheet();return true;}
   if(!$('#app').classList.contains('hidden') && step>1 && step<4){irPara(step-1);return true;}
   return false;};
+
+/* ---------------- Senha de entrada (só no formulário dos frotas) ---------------- */
+/* Barreira simples: a senha é conferida na própria página, então não protege os dados — quem protege é o token. */
+const GATE_KEY='laudo_acesso', GATE_HASH='bd41742e3258f148e7866a2fb59bd5480f2abfca76ca3e55626114f759d35363';
+async function hashSenha(v){
+  try{ const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+  catch(e){ try{ return 'sem-subtle:'+btoa(v); }catch(x){ return ''; } } // página sem HTTPS: compara direto
+}
+const GATE_FALLBACK='sem-subtle:'+btoa('movida');
+const gateOk=async v=>{const h=await hashSenha(v.trim().toLowerCase()); return h===GATE_HASH||h===GATE_FALLBACK;};
+const ehPainel=location.hash.startsWith('#painel')||new URLSearchParams(location.search).has('painel');
+if(!ehPainel && localStorage.getItem(GATE_KEY)!=='ok'){
+  $('#gate').classList.remove('hidden');
+  const tentar=async()=>{ if(await gateOk($('#gateSenha').value)){ try{localStorage.setItem(GATE_KEY,'ok');}catch(e){} $('#gate').classList.add('hidden'); $('#gateErr').textContent=''; }
+    else { $('#gateErr').textContent='Senha incorreta'; $('#gateSenha').select(); } };
+  $('#gateOk').onclick=tentar; $('#gateSenha').addEventListener('keydown',e=>{if(e.key==='Enter') tentar();});
+}
 
 /* ---------------- Boot ---------------- */
 atualizaFila();
