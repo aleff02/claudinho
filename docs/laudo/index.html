@@ -351,6 +351,11 @@ body.pmode:before{display:none}
       <div class="perfil" id="perfilChip"></div>
       <label class="f">KM atual (opcional)</label><input id="km" inputmode="numeric" placeholder="Ex.: 45320">
     </div>
+    <div class="card">
+      <label class="f">Fotos obrigatórias</label>
+      <div class="photos" id="fotosId"></div>
+      <div class="platehint" id="fotosIdHint" style="text-align:left">Foto da placa e foto do hodômetro (painel com o KM).</div>
+    </div>
   </section>
 
   <!-- Perfil / configurações -->
@@ -631,6 +636,14 @@ async function enviarGitHub(p){
     }
     a.fotos=paths;
   }
+  for(const k of ['placa','hodometro']){ // fotos obrigatórias: placa do carro e hodômetro
+    const f=dados.fotosId&&dados.fotosId[k]; if(typeof f!=='string'||!f.startsWith('data:')) continue;
+    const ext=f.startsWith('data:image/webp')?'webp':'jpg';
+    const path=`fotos/${mes}/${p.placa}_${p.protocolo}_${k}.${ext}`;
+    try{ await ghPut(path,f.split(',')[1],`foto ${p.placa} ${p.protocolo}`); }
+    catch(e){ if(!/422/.test(e.message)) throw e; }
+    dados.fotosId[k]=path;
+  }
   for(const [j,x] of (dados.fotos360||[]).entries()){ // checklist de oficina: fotos ao redor do carro
     if(typeof x.foto!=='string'||!x.foto.startsWith('data:')) continue;
     const ext=x.foto.startsWith('data:image/webp')?'webp':'jpg';
@@ -701,7 +714,7 @@ let step = 1;
 let laudo = novoLaudo();
 let edit = null; // avaria em edição
 function perfil(){try{return JSON.parse(localStorage.getItem('laudo_perfil')||'null');}catch(e){return null;}}
-function novoLaudo(){ const p=perfil()||{}; return {tipo:'loja',placa:'',loja:p.loja||'',km:'',resp:p.nome||'',obs:'',avarias:[],fotos360:[],origem:'',oficina:{nome:'',categoria:''}}; }
+function novoLaudo(){ const p=perfil()||{}; return {tipo:'loja',placa:'',loja:p.loja||'',km:'',resp:p.nome||'',obs:'',avarias:[],fotos360:[],fotosId:{placa:'',hodometro:''},origem:'',oficina:{nome:'',categoria:''}}; }
 
 const $ = s=>document.querySelector(s);
 const el = (t,a={},h='')=>{const e=document.createElement(t);Object.assign(e,a);if(h)e.innerHTML=h;return e;};
@@ -807,6 +820,20 @@ const alvoSheet=()=>({max:4,urls:()=>edit.fotos,add:u=>edit.fotos.push(u),rotulo
 const alvoOficina=()=>({max:MAX360,urls:()=>laudo.fotos360.map(x=>x.f),add:(u,pos)=>laudo.fotos360.push({pos,f:u}),
   rotulo:()=>POS360[laudo.fotos360.length]||('Foto extra '+(laudo.fotos360.length-3)),refresh:()=>renderOficina(),
   dica:()=>laudo.fotos360.length<4?`Posição: ${POS360[laudo.fotos360.length]} — dê a volta no carro`:'Pode tirar mais fotos ou toque em Concluir'});
+const ROT_ID={placa:'Placa do carro',hodometro:'Hodômetro'};
+const alvoId=k=>({max:1,urls:()=>laudo.fotosId[k]?[laudo.fotosId[k]]:[],add:u=>{laudo.fotosId[k]=u;},rotulo:()=>ROT_ID[k],refresh:()=>renderId(),
+  dica:()=>k==='placa'?'Enquadre a placa do carro, legível':'Enquadre o painel mostrando o KM'});
+function renderId(){
+  const box=$('#fotosId'); if(!box) return; box.innerHTML='';
+  if(!laudo.fotosId) laudo.fotosId={placa:'',hodometro:''};
+  ['placa','hodometro'].forEach(k=>{
+    const f=laudo.fotosId[k];
+    const t=el('div',{className:f?'ph':'add',title:ROT_ID[k]},f?`<img src="${f}"><span class="pos">${ROT_ID[k]}</span><button>×</button>`:`<div style="text-align:center;font-size:11px;line-height:1.2">📷<br>${ROT_ID[k]}</div>`);
+    if(!f){t.style.cssText='width:110px;height:84px';t.onclick=()=>abrirCamera(alvoId(k));}
+    else{t.style.cssText='width:110px;height:84px';t.querySelector('button').onclick=()=>{laudo.fotosId[k]='';renderId();salvarRascunhoAgora();};}
+    box.append(t);
+  });
+}
 function renderFotos(){
   const box=$('#shPhotos'); box.innerHTML='';
   edit.fotos.forEach((f,i)=>{const p=el('div',{className:'ph'},`<img src="${f}"><button>×</button><span class="kb">${kbDe(f)} KB</span>`);p.querySelector('button').onclick=()=>{edit.fotos.splice(i,1);renderFotos();};box.append(p);});
@@ -975,6 +1002,7 @@ function irPara(n){
   $('#btnNext').textContent=n===3?'Enviar laudo 🚀':'Continuar';
   $('#btnNext').className='btn'+(n===3?' orange':'');
   if(n===2) laudo.tipo==='oficina'?renderOficina():renderLista();
+  if(n===1) renderId();
   if(n===3) renderResumo();
   scrollTo({top:0,behavior:'smooth'});
 }
@@ -982,6 +1010,8 @@ $('#btnBack').onclick=()=>irPara(step-1);
 $('#btnNext').onclick=async()=>{
   if(step===1){
     if(!placaRe.test(laudo.placa)) return toast('Confira a placa');
+    if(!laudo.fotosId?.placa) return toast('Tire a foto da placa do carro');
+    if(!laudo.fotosId?.hodometro) return toast('Tire a foto do hodômetro');
     if(!perfil()) return abrirCfg();
     const p=perfil(); laudo.loja=p.loja; laudo.resp=p.nome;
     if(!laudo.resp) return toast('Informe seu nome');
@@ -1008,7 +1038,7 @@ let ultimo=null;
 async function enviar(){
   laudo.obs=$('#obs').value.trim();
   const base={action:'laudo',protocolo:protocolo(),dataHora:new Date().toISOString(),placa:laudo.placa,loja:laudo.loja,
-    regional:LOJA2REG[laudo.loja]||'',km:laudo.km,responsavel:laudo.resp,obs:laudo.obs};
+    regional:LOJA2REG[laudo.loja]||'',km:laudo.km,responsavel:laudo.resp,obs:laudo.obs,fotosId:{placa:laudo.fotosId.placa,hodometro:laudo.fotosId.hodometro}};
   const payload=laudo.tipo==='oficina'
     ? {...base,tipo:'oficina',origem:laudo.origem,oficina:{nome:laudo.oficina.nome.trim(),categoria:laudo.oficina.categoria||''},avarias:[],fotos360:laudo.fotos360.map(x=>({pos:x.pos,foto:x.f}))}
     : {...base,tipo:'loja',avarias:laudo.avarias.map(a=>({peca:a.peca,categoria:a.cat,fornecedor:a.fornecedor,tipo:a.tipo,severidade:a.sev,motivo:a.motivos.join(', '),descricao:a.desc,fotos:a.fotos}))};
@@ -1031,7 +1061,7 @@ async function enviar(){
 function fila(){try{return JSON.parse(localStorage.getItem('laudo_fila')||'[]');}catch(e){return[];}}
 function salvarLocal(p){const f=fila();f.push(p);try{localStorage.setItem('laudo_fila',JSON.stringify(f));}catch(e){
   // sem espaço: guarda sem fotos
-  p.avarias.forEach(a=>a.fotos=[]);(p.fotos360||[]).forEach(x=>x.foto='');f[f.length-1]=p;localStorage.setItem('laudo_fila',JSON.stringify(f));toast('Fotos não couberam no aparelho');}
+  p.avarias.forEach(a=>a.fotos=[]);(p.fotos360||[]).forEach(x=>x.foto='');if(p.fotosId)p.fotosId={placa:'',hodometro:''};f[f.length-1]=p;localStorage.setItem('laudo_fila',JSON.stringify(f));toast('Fotos não couberam no aparelho');}
   atualizaFila();}
 function atualizaFila(){$('#filaN').textContent=fila().length;}
 $('#btnFila').onclick=async()=>{
@@ -1559,7 +1589,7 @@ function renderGeral(){
 /* ---- apagar laudos (laudo + fotos + índice no GitHub) ---- */
 async function apagarLaudos(lista){
   if(!lista.length) return;
-  const fotosDe=l=>[...(l.avarias||[]).flatMap(a=>a.fotos||[]),...(l.fotos360||[]).map(x=>typeof x==='string'?x:x.foto)].filter(f=>f&&!/^https?:/.test(f));
+  const fotosDe=l=>[...(l.avarias||[]).flatMap(a=>a.fotos||[]),...(l.fotos360||[]).map(x=>typeof x==='string'?x:x.foto),...Object.values(l.fotosId||{})].filter(f=>f&&!/^https?:/.test(f));
   const nF=lista.reduce((s,l)=>s+fotosDe(l).length,0);
   const ok=await dialogo('Apagar laudo(s)?',`Vão ser apagados <b>${lista.length}</b> laudo(s) e <b>${nF}</b> foto(s) do GitHub, das placas <b>${[...new Set(lista.map(l=>placaKey(l.placa)))].slice(0,6).join(', ')}</b>${new Set(lista.map(l=>placaKey(l.placa))).size>6?'…':''}.<br><br>Não dá para desfazer pelo painel (o GitHub guarda o histórico interno).`,[{t:'Cancelar',cls:'ghost',v:false},{t:'Apagar',cls:'orange',v:true}]);
   if(!ok) return;
@@ -1589,7 +1619,7 @@ function abrirPlaca(placa){
   const todos=pLaudos.filter(l=>placaKey(l.placa)===placa).sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora));
   const r=hist.placas[placa]||null, sit=situacaoDe(r), geo=geoDe(r), v=(r&&r.v)||[];
   const campo=(l,x)=>`<div><small>${l}</small><b>${esc(x||'—')}</b></div>`;
-  const fotosDe=l=>l._oficina?(l.fotos360||[]).map(x=>({p:typeof x==='string'?x:x.foto,pos:x.pos||''})):(l.avarias||[]).flatMap(a=>(a.fotos||[]).map(f=>({p:f,pos:a.peca})));
+  const fotosDe=l=>[...(l._oficina?(l.fotos360||[]).map(x=>({p:typeof x==='string'?x:x.foto,pos:x.pos||''})):(l.avarias||[]).flatMap(a=>(a.fotos||[]).map(f=>({p:f,pos:a.peca})))),...Object.entries(l.fotosId||{}).filter(([,f])=>f).map(([k,f])=>({p:f,pos:ROT_ID[k]||k}))];
   const nomeArq=id=>{const a=hist.arquivos.find(x=>x.id===id); return a?dd(a.ts):'—';};
   $('#drawer').innerHTML=`<div class="dr-head"><div><span class="ptag" style="font-size:16px">${esc(placa)}</span><h3>${todos.length} laudo(s)</h3></div><button class="dr-x" id="drX">✕</button></div>
    <div class="dr-sec"><h4>Situação</h4><span class="pg-sit ${sit.k}">${esc(sit.rot)}</span>
