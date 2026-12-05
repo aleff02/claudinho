@@ -1,0 +1,8 @@
+{
+  // Publica o app Laudo de Avaria (docs/laudo) como Worker de arquivos estáticos no Cloudflare.
+  // O site oficial dos frotas continua no GitHub Pages (github.io); este é um espelho.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "laudos-avaria",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./docs/laudo" }
+}
