@@ -156,6 +156,11 @@ svg.car{width:100%;max-width:300px;height:auto;filter:drop-shadow(0 0 18px rgba(
 .pg-chip{border:1px solid var(--b);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;display:flex;gap:8px;align-items:center}
 .pg-chip i{font-style:normal;font-weight:700;color:var(--od)}.pg-chip.on{background:var(--o);border-color:var(--o);color:#fff}.pg-chip.on i{color:#fff}
 .pg-vet{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pg-arq{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}.pg-arq td,.pg-arq th{padding:7px 8px;border-bottom:1px solid #f1eeeb;text-align:left;vertical-align:middle}.pm .pg-arq{min-width:0}
+.pg-tipo{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700}.pg-tipo.v{background:#e8f0ff;color:#1d5fd1}.pg-tipo.g{background:#f1eaff;color:#6b3fd1}
+.pg-sit{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}.pg-sit.imp{background:#fdebee;color:#c81e3a}.pg-sit.saiu{background:#e5f7ee;color:#127a46}.pg-sit.fora,.pg-sit.sem{background:#f1f2f4;color:#5b6270}
+.pg-del{color:#c81e3a;border-color:#f3b7b6}.pg-sel{width:16px;height:16px}
+.pg-cmp{background:#fff8f3;border:1px solid #ffd9bf;border-radius:12px;padding:12px 14px;margin-top:12px;font-size:13.5px}
 .pg-flag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#fff4d6;color:#9a6700}
 .pg-flag.no{background:#f1f2f4;color:#5b6270}.pg-flag.ok{background:#e5f7ee;color:#127a46}
 .pg-filtros{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px}.pg-filtros input,.pg-filtros select{padding:8px 10px;border:1px solid var(--b);border-radius:10px;font:inherit;font-size:13px}
@@ -1381,9 +1386,17 @@ $('#pExport').onclick=()=>{
 const norm=v=>String(v??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const placaKey=v=>String(v??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const nomeTipo=l=>l._oficina?'L4':'Loja';
-let gPer='30', gBusca='', gStatus='', gChip='';
-/* ---- Vetor (situação de frota): fica só neste navegador (IndexedDB) ---- */
-let vetor=null; // {map:Map(placa→{st,filial,reg,ult,mod}), arquivo, ts, n}
+let gPer='todos', gBusca='', gSit='', gSel=new Set();
+/* Improdutivo = carro em Avaria ou Reparo Mecânico no Vetor. Qualquer outro status = saiu do improdutivo. */
+const IMPROD=new Set(['avaria','reparo mecanico']);
+const ehImp=st=>IMPROD.has(norm(st));
+const dd=ms=>ms?new Date(ms).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '+new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—';
+/* ---- histórico enxuto (IndexedDB): só as placas lançadas e o essencial de cada arquivo ---- */
+let hist={arquivos:[],placas:{}};
+const HMAX=12, AMAX=20;
+const histGravar=()=>kvOp('put','hist',hist).catch(()=>toast('Não consegui guardar no navegador'));
+async function histCarregar(){ try{ const o=await kvOp('get','hist'); if(o&&o.placas) hist=o; kvOp('del','vetor').catch(()=>{}); }catch(e){} }
+histCarregar().then(()=>{ if(pView==='geral'&&pLaudos.length) renderGeral(); });
 function csvLinhas(txt){ // quebra CSV com ';' respeitando aspas
   const rows=[]; let row=[],f='',q=false;
   for(let i=0;i<txt.length;i++){const c=txt[i];
@@ -1402,41 +1415,73 @@ function dataBR(v){ // "05/12/2026 08:36" · ISO · serial do Excel → ms
   if(m) return new Date(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0)).getTime();
   const x=Date.parse(t); return isNaN(x)?null:x;
 }
+const colunas=(linhas,...grupos)=>{const h=linhas[0].map(norm); return grupos.map(g=>{for(const n of g){const i=h.indexOf(norm(n)); if(i>=0) return i;} return -1;});};
 function vetorDeLinhas(linhas){
-  const h=linhas[0].map(norm), at=(...n)=>{for(const x of n){const i=h.indexOf(x);if(i>=0)return i;}return -1;};
-  const iP=at('placa'), iS=at('status','status atual'), iF=at('filial atual','filial'), iR=at('regiao','região'), iU=at('ult. movim.','últ. movim.','ult movim','ultima movimentacao','última movimentação'), iM=at('modelo');
-  if(iP<0||iS<0) throw new Error('não achei as colunas Placa e Status — é o arquivo "Relação de Frotas" do Vetor?');
+  const [iP,iS,iF,iR,iU,iM]=colunas(linhas,['placa'],['status','status atual'],['filial atual','filial'],['regiao'],['últ. movim.','ult. movim.','ult movim','ultima movimentacao'],['modelo']);
+  if(iP<0||iS<0) throw new Error('não achei as colunas Placa e Status: é o arquivo "Relação de Frotas" do Vetor?');
   const map=new Map();
   for(let i=1;i<linhas.length;i++){const c=linhas[i],p=placaKey(c[iP]); if(!p) continue;
     map.set(p,{st:String(c[iS]||'').trim(),filial:iF>=0?String(c[iF]||'').trim():'',reg:iR>=0?String(c[iR]||'').trim():'',ult:iU>=0?dataBR(c[iU]):null,mod:iM>=0?String(c[iM]||'').trim():''});}
   return map;
 }
-async function vetorDeArquivo(f){
-  const buf=await f.arrayBuffer(); let linhas;
+function geoDeLinhas(linhas){ // "Base de Extração" do GEO/BI: uma linha por veículo com OM/OS
+  const [iP,iO,iOS,iE,iSO,iFo,iPr,iSF]=colunas(linhas,['placa'],['om'],['os'],['etapa'],['status_os','status os'],['fornecedor'],['data_previsao_saida','data previsao saida'],['status_frota','status frota']);
+  if(iP<0||iO<0) throw new Error('não achei as colunas PLACA e OM: é a "Base de Extração" do GEO?');
+  const map=new Map(), t=(c,i)=>i>=0?String(c[i]??'').trim():'';
+  for(let i=1;i<linhas.length;i++){const c=linhas[i],p=placaKey(c[iP]); if(!p) continue;
+    const x={om:t(c,iO).replace(/\.0+$/,''),os:t(c,iOS).replace(/\.0+$/,''),etapa:t(c,iE),stOS:t(c,iSO),forn:t(c,iFo),prev:iPr>=0?dataBR(c[iPr]):null,stf:t(c,iSF)};
+    if(!map.has(p)||(!map.get(p).om&&x.om)) map.set(p,x);}
+  return map;
+}
+async function linhasDeArquivo(f){
+  const buf=await f.arrayBuffer();
   if(/\.xlsx?$/i.test(f.name)){
-    if(!window.XLSX) throw new Error('o leitor de Excel ainda não carregou — use o .csv ou tente de novo');
-    const wb=XLSX.read(buf,{type:'array',cellDates:false}); linhas=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:true});
-  } else { let t; try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){t=new TextDecoder('windows-1252').decode(buf);} linhas=csvLinhas(t); }
-  if(!linhas.length) throw new Error('arquivo vazio');
-  const map=vetorDeLinhas(linhas);
-  return {map,arquivo:f.name,ts:f.lastModified||Date.now(),n:map.size};
+    if(!window.XLSX) throw new Error('o leitor de Excel ainda não carregou: use o .csv ou tente de novo');
+    const wb=XLSX.read(buf,{type:'array',cellDates:false}); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:true});
+  }
+  let t; try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){t=new TextDecoder('windows-1252').decode(buf);}
+  return csvLinhas(t);
 }
-const vetorGravar=async v=>{const o=v?{arquivo:v.arquivo,ts:v.ts,n:v.n,dados:[...v.map].map(([p,x])=>[p,x.st,x.filial,x.reg,x.ult,x.mod])}:null; try{ await (o?kvOp('put','vetor',o):kvOp('del','vetor')); }catch(e){ toast('Não consegui guardar o Vetor neste navegador'); }};
-async function vetorCarregar(){
-  try{ const o=await kvOp('get','vetor'); if(o&&o.dados) vetor={arquivo:o.arquivo,ts:o.ts,n:o.n,map:new Map(o.dados.map(([p,st,filial,reg,ult,mod])=>[p,{st,filial,reg,ult,mod}]))}; }catch(e){}
+/* Guarda do arquivo só o que importa: status/filial/últ. movimento (Vetor) ou OM/etapa/previsão (GEO) das placas lançadas. */
+function registrarArquivo(tipo,mapa,nome,ts){
+  if(!pLaudos.length) throw new Error('carregue os laudos antes (botão Atualizar)');
+  if(hist.arquivos.some(a=>a.tipo===tipo&&a.nome===nome&&a.ts===ts)) throw new Error('esse arquivo já foi lido (mesmo nome e data)');
+  const id=Date.now(), placas=new Set(pLaudos.map(l=>placaKey(l.placa)));
+  let achou=0,imp=0,saiu=0;
+  placas.forEach(p=>{const x=mapa.get(p), r=hist.placas[p]||(hist.placas[p]={v:[],g:null});
+    if(tipo==='vetor'){ r.v.push([id,x?x.st:null,x?x.ult:null,x?x.filial:'']); r.v=r.v.slice(-HMAX); if(x){achou++; r.mod=x.mod||r.mod; ehImp(x.st)?imp++:saiu++;} }
+    else { r.g=x?{id,om:x.om,os:x.os,etapa:x.etapa,forn:x.forn,prev:x.prev}:{id,ausente:true}; if(x&&x.om) achou++; }});
+  hist.arquivos.push({id,tipo,nome,ts,total:mapa.size,lanc:placas.size,achou,imp,saiu});
+  const doTipo=hist.arquivos.filter(a=>a.tipo===tipo); if(doTipo.length>AMAX) hist.arquivos=hist.arquivos.filter(a=>a.tipo!==tipo||doTipo.slice(-AMAX).includes(a));
+  return {achou,lanc:placas.size,imp,saiu,total:mapa.size};
 }
-vetorCarregar().then(()=>{ if(pView==='geral'&&pLaudos.length) renderGeral(); });
-
+function removerArquivo(id){
+  hist.arquivos=hist.arquivos.filter(a=>a.id!==id);
+  Object.values(hist.placas).forEach(r=>{r.v=r.v.filter(x=>x[0]!==id); if(r.g&&r.g.id===id) r.g=null;});
+}
+/* ---- leitura da situação de cada placa ---- */
+function situacaoDe(r){
+  const v=(r&&r.v)||[]; if(!v.length) return {k:'sem',det:'',rot:'Sem arquivo do Vetor'};
+  const cur=v[v.length-1], prev=v.length>1?v[v.length-2]:null;
+  if(cur[1]==null) return {k:'fora',det:'',rot:'Fora do arquivo'};
+  const ci=ehImp(cur[1]), pi=prev&&prev[1]!=null?ehImp(prev[1]):null;
+  if(ci) return pi===false?{k:'imp',det:'voltou',rot:'Voltou ao improdutivo'}:pi===true?{k:'imp',det:'manteve',rot:'Manteve no improdutivo'}:{k:'imp',det:'primeira',rot:'No improdutivo'};
+  return pi===true?{k:'saiu',det:'agora',rot:'Saiu do improdutivo'}:{k:'saiu',det:pi===false?'ja':'primeira',rot:pi===false?'Já estava fora':'Fora do improdutivo'};
+}
+const geoDe=r=>{const g=r&&r.g; if(!g) return {k:'sem'}; return g.ausente||!g.om?{k:'semom'}:{k:'om',...g};};
 function dadosGeral(){
   const per=gPer==='todos'?0:+gPer, ini=per?(per===1?new Date().setHours(0,0,0,0):Date.now()-per*864e5):0;
   const L=pLaudos.filter(l=>!ini||Date.parse(l.dataHora)>=ini);
   const porPlaca=new Map();
   L.forEach(l=>{const k=placaKey(l.placa); if(!porPlaca.has(k)) porPlaca.set(k,{placa:k,laudos:[]}); porPlaca.get(k).laudos.push(l);});
-  porPlaca.forEach(x=>{x.laudos.sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora)); x.ult=x.laudos[0]; x.vet=vetor?vetor.map.get(x.placa)||null:null;
-    x.mov=!!(x.vet&&x.vet.ult&&x.vet.ult>Date.parse(x.ult.dataHora)); x.tipos=[...new Set(x.laudos.map(nomeTipo))];});
+  porPlaca.forEach(x=>{x.laudos.sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora)); x.ult=x.laudos[0]; x.h=hist.placas[x.placa]||null;
+    x.sit=situacaoDe(x.h); x.geo=geoDe(x.h); x.tipos=[...new Set(x.laudos.map(nomeTipo))];
+    const v=(x.h&&x.h.v)||[], cur=v[v.length-1]; x.agora=cur&&cur[1]!=null?{st:cur[1],ult:cur[2],filial:cur[3]}:null;
+    x.alerta=x.sit.k==='imp'&&x.geo.k==='semom'?'Improdutivo sem OM':x.sit.k==='saiu'&&x.geo.k==='om'?'Saiu, mas a OM segue ativa':'';});
   return {L,placas:[...porPlaca.values()].sort((a,b)=>Date.parse(b.ult.dataHora)-Date.parse(a.ult.dataHora))};
 }
-const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4); if(m<1) return 'agora'; if(m<60) return `há ${m} min`; const h=Math.round(m/60); if(h<24) return `há ${h} h`; const d=Math.round(h/24); return `há ${d} d`;};
+const FILTROS={imp:p=>p.sit.k==='imp',saiu:p=>p.sit.k==='saiu',agora:p=>p.sit.det==='agora',voltou:p=>p.sit.det==='voltou',fora:p=>p.sit.k==='fora',sem:p=>p.sit.k==='sem',impSemOM:p=>p.alerta==='Improdutivo sem OM',saiuComOM:p=>p.alerta==='Saiu, mas a OM segue ativa',comOM:p=>p.geo.k==='om'};
+const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4); if(m<1) return 'agora'; if(m<60) return `há ${m} min`; const h=Math.round(m/60); if(h<24) return `há ${h} h`; return `há ${Math.round(h/24)} d`;};
 function agrupar(L,chave,rot){
   const m=new Map();
   L.forEach(l=>{const k=norm(chave(l))||'—'; if(!m.has(k)) m.set(k,{nomes:{},laudos:0,placas:new Set(),loja:0,l4:0,ult:0}); const x=m.get(k);
@@ -1451,65 +1496,116 @@ function renderGeral(){
   const frotas=agrupar(L,l=>l.responsavel,l=>String(l.responsavel||'—').trim()), lojas=agrupar(L,l=>l.loja,l=>l.loja||'—');
   const hoje0=new Date().setHours(0,0,0,0), nHoje=pLaudos.filter(l=>Date.parse(l.dataHora)>=hoje0).length;
   const kpis=[['Laudos',L.length,'#ff6a13',`${L.filter(l=>!l._oficina).length} Loja · ${L.filter(l=>l._oficina).length} L4`],['Placas',placas.length,'#1d5fd1','veículos diferentes'],['Quem lança',frotas.filter(f=>f.nome!=='—').length,'#6b3fd1','frotas com laudo'],['Lojas',lojas.filter(f=>f.nome!=='—').length,'#127a46','lojas com laudo'],['Fotos',nFotos,'#e0a100','enviadas'],['Hoje',nHoje,'#c81e3a','laudos lançados hoje']];
-  // laudos por dia (14 dias)
   const dias=[]; for(let i=13;i>=0;i--){const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i); dias.push({t:+d,loja:0,l4:0,rot:`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`});}
   pLaudos.forEach(l=>{const t=new Date(l.dataHora).setHours(0,0,0,0),d=dias.find(x=>x.t===t); if(d) l._oficina?d.l4++:d.loja++;});
   const maxD=Math.max(1,...dias.map(d=>d.loja+d.l4));
-  // vetor
-  const comVet=placas.filter(p=>p.vet), semVet=placas.filter(p=>vetor&&!p.vet), mov=placas.filter(p=>p.mov);
-  const porSt={}; comVet.forEach(p=>porSt[p.vet.st]=(porSt[p.vet.st]||0)+1);
-  const stOrd=Object.entries(porSt).sort((a,b)=>b[1]-a[1]);
-  let lista=placas.filter(p=>(!gStatus||(gStatus==='__sem'?(vetor&&!p.vet):gStatus==='__mov'?p.mov:p.vet&&p.vet.st===gStatus))&&(!gBusca||[p.placa,...p.laudos.map(l=>l.loja),...p.laudos.map(l=>l.responsavel)].some(v=>norm(v).includes(norm(gBusca)))));
-  const vetBox=`<div class="pm-card"><div class="pg-vet"><div style="flex:1;min-width:240px"><b>Situação de frota (Vetor)</b><div class="pm-mut" style="font-size:12.5px;margin-top:2px">${vetor?`${esc(vetor.arquivo)} · ${vetor.n.toLocaleString('pt-BR')} placas · arquivo de ${esc(fmtData(vetor.ts))}`:'Suba o arquivo "Relação de Frotas" do Vetor para ver, ao lado de cada placa lançada, o status em que ela está.'}</div></div>
-      <label class="pm-btn pri" for="gVetorFile" style="cursor:pointer">⬆ ${vetor?'Trocar':'Subir'} arquivo do Vetor</label><input type="file" id="gVetorFile" accept=".csv,.xlsx,.xls,.txt" class="hidden">${vetor?'<button class="pm-btn" id="gVetorLimpar" type="button">Remover</button>':''}</div>
-      <div class="pm-mut" id="gVetorMsg" style="font-size:12.5px;margin-top:6px"></div>${vetor?`<div class="pm-mut" style="font-size:12px;margin-top:6px">O arquivo fica só neste navegador e nunca é enviado para lugar nenhum.</div>`:''}</div>`;
-  const chipsSt=vetor?`<div class="pg-card" style="grid-column:1/-1"><h3>Placas lançadas × status no Vetor</h3><div class="pg-chips">${stOrd.map(([s,n])=>`<div class="pg-chip ${gStatus===s?'on':''}" data-st="${esc(s)}">${esc(s)} <i>${n}</i></div>`).join('')}
-      ${mov.length?`<div class="pg-chip ${gStatus==='__mov'?'on':''}" data-st="__mov">Movimentadas depois do laudo <i>${mov.length}</i></div>`:''}${semVet.length?`<div class="pg-chip ${gStatus==='__sem'?'on':''}" data-st="__sem">Fora do arquivo do Vetor <i>${semVet.length}</i></div>`:''}</div></div>`:'';
+  const temV=hist.arquivos.some(a=>a.tipo==='vetor'), temG=hist.arquivos.some(a=>a.tipo==='geo');
+  const n=k=>placas.filter(FILTROS[k]).length;
+  // ---- arquivos de acompanhamento ----
+  const arqs=[...hist.arquivos].sort((a,b)=>b.ts-a.ts);
+  const vArq=arqs.filter(a=>a.tipo==='vetor'), cmpTxt=(()=>{ if(vArq.length<2) return ''; const [a,b]=vArq;
+    return `<div class="pg-cmp"><b>Comparativo</b> · ${esc(b.nome)} (${esc(dd(b.ts))}) → ${esc(a.nome)} (${esc(dd(a.ts))}): <b>${n('agora')}</b> saíram do improdutivo, <b>${placas.filter(p=>p.sit.det==='manteve').length}</b> mantiveram, <b>${n('voltou')}</b> voltaram.</div>`; })();
+  const arqBox=`<div class="pm-card"><div class="pg-vet"><div style="flex:1;min-width:240px"><b>Arquivos de acompanhamento</b><div class="pm-mut" style="font-size:12.5px;margin-top:2px">Improdutivo = carro em <b>Avaria</b> ou <b>Reparo Mecânico</b> no Vetor. Outro status = saiu. O arquivo do GEO mostra se a placa tem OM ativa. Só ficam guardados os dados das placas lançadas; o resto do arquivo é descartado.</div></div>
+      <label class="pm-btn pri" for="gVetorFile" style="cursor:pointer">⬆ Arquivo do Vetor</label><input type="file" id="gVetorFile" accept=".csv,.xlsx,.xls,.txt" class="hidden">
+      <label class="pm-btn pri" for="gGeoFile" style="cursor:pointer;background:#6b3fd1;border-color:#6b3fd1">⬆ Arquivo do GEO</label><input type="file" id="gGeoFile" accept=".xlsx,.xls,.csv" class="hidden"></div>
+      <div class="pm-mut" id="gArqMsg" style="font-size:12.5px;margin-top:6px"></div>${cmpTxt}
+      ${arqs.length?`<table class="pg-arq"><thead><tr><th>Tipo</th><th>Arquivo</th><th>Data</th><th>Placas lançadas</th><th></th></tr></thead><tbody>${arqs.map(a=>`<tr><td><span class="pg-tipo ${a.tipo==='vetor'?'v':'g'}">${a.tipo==='vetor'?'Vetor':'GEO'}</span></td><td>${esc(a.nome)}</td><td>${esc(dd(a.ts))}</td>
+        <td>${a.tipo==='vetor'?`${a.achou} de ${a.lanc} no arquivo · ${a.imp} no improdutivo · ${a.saiu} saíram`:`${a.achou} de ${a.lanc} com OM ativa`}</td><td><button class="pm-btn pg-del" data-rm="${a.id}" type="button">Remover</button></td></tr>`).join('')}</tbody></table><div style="margin-top:8px"><button class="pm-btn pg-del" id="gHistLimpar" type="button">Apagar todo o histórico de arquivos</button></div>`:''}</div>`;
+  const chip=(k,rot,cls='')=>`<div class="pg-chip ${gSit===k?'on':''}" data-sit="${k}">${rot} <i>${n(k)}</i></div>`;
+  const chips=(temV||temG)?`<div class="pg-card" style="grid-column:1/-1"><h3>Situação das placas lançadas</h3><div class="pg-chips">
+      ${temV?`${chip('imp','No improdutivo')}${chip('saiu','Saíram do improdutivo')}${chip('agora','↳ saíram desde o arquivo anterior')}${chip('voltou','Voltaram ao improdutivo')}${chip('fora','Fora do arquivo')}`:''}
+      ${temG?`${chip('comOM','Com OM ativa')}${chip('impSemOM','Improdutivo sem OM')}${chip('saiuComOM','Saiu, mas a OM segue ativa')}`:''}</div></div>`:'';
   const tabQuem=(arr,t)=>`<table class="pg-tab pg-fixo"><colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:10%"><col style="width:9%"><col style="width:21%"></colgroup><thead><tr><th>${t}</th><th class="n">Laudos</th><th class="n">Placas</th><th class="n">Loja</th><th class="n">L4</th><th>Última</th></tr></thead><tbody>${arr.slice(0,12).map(x=>`<tr><td><b style="font-weight:600">${esc(x.nome)}</b></td><td class="n">${x.laudos}</td><td class="n">${x.placas}</td><td class="n">${x.loja||'·'}</td><td class="n">${x.l4||'·'}</td><td>${x.ult?ago(x.ult):'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="pm-mut">Sem laudos no período.</td></tr>'}</tbody></table>`;
-  box.innerHTML=`${vetBox}
+  let lista=placas.filter(p=>(!gSit||FILTROS[gSit](p))&&(!gBusca||[p.placa,...p.laudos.map(l=>l.loja),...p.laudos.map(l=>l.responsavel)].some(v=>norm(v).includes(norm(gBusca)))));
+  gSel=new Set([...gSel].filter(k=>placas.some(p=>p.placa===k)));
+  box.innerHTML=`${arqBox}
     <div class="pg-filtros" style="margin-top:4px"><select id="gPer"><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="todos">Todo o período</option></select></div>
     <div class="pm-kpis">${kpis.map(([l,v,c,sub])=>`<div class="pm-kpi" style="--c:${c}"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`).join('')}</div>
     <div class="pg-grid">
       <div class="pg-card" style="grid-column:1/-1"><h3>Laudos por dia (últimos 14 dias)</h3><div class="pg-bars">${dias.map(d=>`<div class="pg-bar" title="${d.rot}: ${d.loja} Loja · ${d.l4} L4"><i class="o" style="height:${d.l4/maxD*100}%"></i><i class="l" style="height:${d.loja/maxD*100}%"></i><small>${d.rot.slice(0,2)}</small></div>`).join('')}</div><div class="pg-leg"><b style="background:#ff6a13"></b>Loja<b style="background:#1d5fd1"></b>L4</div></div>
       <div class="pg-card"><h3>Quem está lançando</h3>${tabQuem(frotas,'Frota')}</div>
       <div class="pg-card"><h3>Lojas</h3>${tabQuem(lojas,'Loja')}</div>
-      ${chipsSt}
+      ${chips}
     </div>
     <div class="pg-card" style="margin-top:14px"><h3>Placas lançadas (${lista.length})</h3>
-      <div class="pg-filtros"><input id="gBusca" placeholder="🔍 Placa, loja ou frota" value="${esc(gBusca)}"><button class="pm-btn" id="gExport" type="button">⬇ Exportar Excel</button>${gStatus?'<button class="pm-btn" id="gLimparSt" type="button">Limpar filtro do Vetor</button>':''}</div>
-      <table class="pg-tab"><thead><tr><th>Placa</th><th>Tipo</th><th class="n">Laudos</th><th>Último laudo</th><th>Loja · frota</th><th>Status no Vetor</th><th>Filial no Vetor</th><th>Últ. movimento</th></tr></thead><tbody>
-      ${lista.slice(0,150).map(p=>{const v=p.vet,u=p.ult;return `<tr data-placa="${esc(p.placa)}"><td><span class="ptag">${esc(p.placa)}</span></td><td>${p.tipos.map(t=>`<span class="pill2" style="background:${t==='L4'?'#e8f0ff':'#fff4d6'};color:${t==='L4'?'#1d5fd1':'#9a6700'}">${t}</span>`).join(' ')}</td><td class="n">${p.laudos.length}</td><td>${esc(fmtData(u.dataHora))}</td><td>${esc(u.loja)}<small style="display:block;color:var(--m)">${esc(u.responsavel||'')}</small></td>
-        <td>${!vetor?'<span class="pm-mut">—</span>':v?`<b style="font-weight:600">${esc(v.st)}</b>`:'<span class="pg-flag no">fora do arquivo</span>'}</td><td>${v?esc(v.filial):''}</td><td>${v&&v.ult?`${esc(fmtData(v.ult))} ${p.mov?'<span class="pg-flag">depois do laudo</span>':''}`:''}</td></tr>`;}).join('')||'<tr><td colspan="8" class="pm-mut">Nenhuma placa com este filtro.</td></tr>'}</tbody></table>
+      <div class="pg-filtros"><input id="gBusca" placeholder="🔍 Placa, loja ou frota" value="${esc(gBusca)}"><button class="pm-btn" id="gExport" type="button">⬇ Exportar Excel</button>${gSit?'<button class="pm-btn" id="gLimparSit" type="button">Limpar filtro</button>':''}${gSel.size?`<button class="pm-btn pg-del" id="gApagarSel" type="button">🗑 Apagar laudos de ${gSel.size} placa(s)</button>`:''}</div>
+      <table class="pg-tab"><thead><tr><th style="width:30px"></th><th>Placa</th><th>Tipo</th><th class="n">Laudos</th><th>Último laudo</th><th>Loja · frota</th><th>Vetor agora</th><th>Situação</th><th>OM (GEO)</th></tr></thead><tbody>
+      ${lista.slice(0,150).map(p=>{const u=p.ult,a=p.agora,g=p.geo;return `<tr data-placa="${esc(p.placa)}"><td><input type="checkbox" class="pg-sel" data-sel="${esc(p.placa)}"${gSel.has(p.placa)?' checked':''}></td><td><span class="ptag">${esc(p.placa)}</span></td><td>${p.tipos.map(t=>`<span class="pill2" style="background:${t==='L4'?'#e8f0ff':'#fff4d6'};color:${t==='L4'?'#1d5fd1':'#9a6700'}">${t}</span>`).join(' ')}</td><td class="n">${p.laudos.length}</td><td>${esc(fmtData(u.dataHora))}</td><td>${esc(u.loja)}<small style="display:block;color:var(--m)">${esc(u.responsavel||'')}</small></td>
+        <td>${a?`<b style="font-weight:600">${esc(a.st)}</b><small style="display:block;color:var(--m)">${esc(a.filial||'')}${a.ult?' · mov. '+esc(dd(a.ult)):''}</small>`:'<span class="pm-mut">—</span>'}</td>
+        <td><span class="pg-sit ${p.sit.k}">${esc(p.sit.rot)}</span></td>
+        <td>${g.k==='om'?`<b style="font-weight:600">OM ${esc(g.om)}</b><small style="display:block;color:var(--m)">${esc(g.etapa||'')}${g.prev?' · prev. '+esc(dd(g.prev)):''}</small>`:g.k==='semom'?'<span class="pm-mut">sem OM ativa</span>':'<span class="pm-mut">—</span>'}${p.alerta?`<span class="pg-flag" style="display:block;margin-top:3px">${esc(p.alerta)}</span>`:''}</td></tr>`;}).join('')||'<tr><td colspan="9" class="pm-mut">Nenhuma placa com este filtro.</td></tr>'}</tbody></table>
       ${lista.length>150?`<div class="pm-mut" style="margin-top:8px">Mostrando 150 de ${lista.length}: use a busca ou o Excel.</div>`:''}</div>`;
   $('#gPer').value=gPer;
   $('#gPer').onchange=e=>{gPer=e.target.value;renderGeral();};
-  const bu=$('#gBusca'); bu.oninput=()=>{gBusca=bu.value;clearTimeout(bu._t);bu._t=setTimeout(()=>{renderGeral();const n=$('#gBusca');n.focus();n.setSelectionRange(n.value.length,n.value.length);},300);};
-  box.querySelectorAll('.pg-chip').forEach(c=>c.onclick=()=>{gStatus=gStatus===c.dataset.st?'':c.dataset.st;renderGeral();});
-  if($('#gLimparSt')) $('#gLimparSt').onclick=()=>{gStatus='';renderGeral();};
-  box.querySelectorAll('tr[data-placa]').forEach(tr=>tr.onclick=()=>abrirPlaca(tr.dataset.placa));
+  const bu=$('#gBusca'); bu.oninput=()=>{gBusca=bu.value;clearTimeout(bu._t);bu._t=setTimeout(()=>{renderGeral();const x=$('#gBusca');x.focus();x.setSelectionRange(x.value.length,x.value.length);},300);};
+  box.querySelectorAll('.pg-chip').forEach(c=>c.onclick=()=>{gSit=gSit===c.dataset.sit?'':c.dataset.sit;renderGeral();});
+  if($('#gLimparSit')) $('#gLimparSit').onclick=()=>{gSit='';renderGeral();};
+  box.querySelectorAll('tr[data-placa]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('.pg-sel')) return; abrirPlaca(tr.dataset.placa); });
+  box.querySelectorAll('.pg-sel').forEach(c=>c.onchange=()=>{c.checked?gSel.add(c.dataset.sel):gSel.delete(c.dataset.sel);renderGeral();});
+  if($('#gApagarSel')) $('#gApagarSel').onclick=()=>apagarLaudos(pLaudos.filter(l=>gSel.has(placaKey(l.placa))));
   $('#gExport').onclick=()=>{
-    const rs=lista.map(p=>({'Placa':p.placa,'Tipos':p.tipos.join(' + '),'Laudos':p.laudos.length,'Último laudo':fmtData(p.ult.dataHora),'Loja':p.ult.loja,'Frota':p.ult.responsavel,'Status no Vetor':p.vet?p.vet.st:(vetor?'Fora do arquivo':''),'Filial no Vetor':p.vet?p.vet.filial:'','Últ. movimento':p.vet&&p.vet.ult?fmtData(p.vet.ult):'','Movimentada depois do laudo':p.mov?'Sim':''}));
+    const rs=lista.map(p=>({'Placa':p.placa,'Tipos':p.tipos.join(' + '),'Laudos':p.laudos.length,'Último laudo':fmtData(p.ult.dataHora),'Loja':p.ult.loja,'Frota':p.ult.responsavel,'Status no Vetor':p.agora?p.agora.st:'','Filial no Vetor':p.agora?p.agora.filial:'','Último movimento':p.agora&&p.agora.ult?fmtData(p.agora.ult):'','Situação':p.sit.rot,'OM ativa':p.geo.k==='om'?p.geo.om:'','Etapa (GEO)':p.geo.k==='om'?p.geo.etapa:'','Alerta':p.alerta}));
     if(!rs.length) return toast('Nada para exportar'); exportarExcel(rs,'placas-lancadas');};
-  $('#gVetorFile').onchange=async e=>{const f=e.target.files[0]; e.target.value=''; if(!f) return; $('#gVetorMsg').textContent='Lendo o arquivo…';
-    try{ vetor=await vetorDeArquivo(f); await vetorGravar(vetor); toast(`Vetor: ${vetor.n.toLocaleString('pt-BR')} placas ✓`); renderGeral(); }
-    catch(err){ $('#gVetorMsg').textContent='Não consegui ler: '+err.message; } };
-  if($('#gVetorLimpar')) $('#gVetorLimpar').onclick=async()=>{vetor=null;await vetorGravar(null);renderGeral();};
+  const msg=t=>{const m=$('#gArqMsg'); if(m) m.textContent=t;};
+  const subir=(tipo,id)=>{$(id).onchange=async e=>{const f=e.target.files[0]; e.target.value=''; if(!f) return; msg('Lendo o arquivo…');
+    try{ const linhas=await linhasDeArquivo(f); if(!linhas.length) throw new Error('arquivo vazio');
+      const mapa=tipo==='vetor'?vetorDeLinhas(linhas):geoDeLinhas(linhas); const r=registrarArquivo(tipo,mapa,f.name,f.lastModified||Date.now()); await histGravar();
+      toast(tipo==='vetor'?`Vetor lido: ${r.achou} de ${r.lanc} placas lançadas no arquivo`:`GEO lido: ${r.achou} de ${r.lanc} placas com OM ativa`); renderGeral(); }
+    catch(err){ msg('Não consegui ler: '+err.message); } };};
+  subir('vetor','#gVetorFile'); subir('geo','#gGeoFile');
+  box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{removerArquivo(+b.dataset.rm);await histGravar();renderGeral();});
+  if($('#gHistLimpar')) $('#gHistLimpar').onclick=async()=>{ if(await dialogo('Apagar o histórico de arquivos?','Some a comparação do Vetor e as OMs do GEO. Os laudos não são afetados.',[{t:'Cancelar',cls:'ghost',v:false},{t:'Apagar',cls:'orange',v:true}])){hist={arquivos:[],placas:{}};await histGravar();renderGeral();} };
 }
-/* ---- ficha da placa (todos os laudos + status no Vetor) ---- */
+/* ---- apagar laudos (laudo + fotos + índice no GitHub) ---- */
+async function apagarLaudos(lista){
+  if(!lista.length) return;
+  const fotosDe=l=>[...(l.avarias||[]).flatMap(a=>a.fotos||[]),...(l.fotos360||[]).map(x=>typeof x==='string'?x:x.foto)].filter(f=>f&&!/^https?:/.test(f));
+  const nF=lista.reduce((s,l)=>s+fotosDe(l).length,0);
+  const ok=await dialogo('Apagar laudo(s)?',`Vão ser apagados <b>${lista.length}</b> laudo(s) e <b>${nF}</b> foto(s) do GitHub, das placas <b>${[...new Set(lista.map(l=>placaKey(l.placa)))].slice(0,6).join(', ')}</b>${new Set(lista.map(l=>placaKey(l.placa))).size>6?'…':''}.<br><br>Não dá para desfazer pelo painel (o GitHub guarda o histórico interno).`,[{t:'Cancelar',cls:'ghost',v:false},{t:'Apagar',cls:'orange',v:true}]);
+  if(!ok) return;
+  const apagarArq=async(path,msg)=>{ let meta; try{ meta=await gh(`contents/${path}?ref=${GH.branch}&t=${Date.now()}`); }catch(e){ if(/404/.test(e.message)) return false; throw e; }
+    await gh(`contents/${path}`,{method:'DELETE',body:JSON.stringify({message:msg,sha:meta.sha,branch:GH.branch})}); return true; };
+  let feitos=0; const apagados=new Set();
+  try{
+    for(const l of lista){
+      toast(`Apagando ${l.placa}… (${feitos+1}/${lista.length})`);
+      const msg=`apagar laudo ${l.placa} ${l.protocolo}`;
+      await apagarArq(l._path,msg); // primeiro o laudo: some do painel mesmo se uma foto falhar
+      for(const f of fotosDe(l)) await apagarArq(f,msg);
+      let ind=[]; try{ const d=await gh(`contents/indice/${placaKey(l.placa)}?ref=${GH.branch}`); ind=(Array.isArray(d)?d:[]).filter(x=>String(x.name).endsWith(`_${l.protocolo}.json`)); }catch(e){}
+      for(const x of ind) await apagarArq(x.path,msg);
+      apagados.add(l.protocolo); feitos++;
+    }
+    toast(`${feitos} laudo(s) apagado(s) ✓`);
+  }catch(e){ toast('Erro ao apagar: '+(/40[34]/.test(e.message)?'o token do painel precisa de permissão de escrita (Contents: Read and write)':e.message)); }
+  if(apagados.size){
+    pLaudos=pLaudos.filter(l=>!apagados.has(l.protocolo)); pData=pData.filter(r=>!apagados.has(r['Protocolo']));
+    const vivas=new Set(pLaudos.map(l=>placaKey(l.placa))); Object.keys(hist.placas).forEach(p=>{ if(!vivas.has(p)) delete hist.placas[p]; }); histGravar();
+    gSel.clear(); fecharFicha(); preencherFiltros(); renderPainel(); renderGeral();
+  }
+}
+/* ---- ficha da placa (laudos, Vetor ao longo do tempo e OM) ---- */
 function abrirPlaca(placa){
-  const p=dadosGeral().placas.find(x=>x.placa===placa)||{placa,laudos:pLaudos.filter(l=>placaKey(l.placa)===placa),vet:vetor?vetor.map.get(placa):null};
-  const v=p.vet, todos=pLaudos.filter(l=>placaKey(l.placa)===placa).sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora));
+  const todos=pLaudos.filter(l=>placaKey(l.placa)===placa).sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora));
+  const r=hist.placas[placa]||null, sit=situacaoDe(r), geo=geoDe(r), v=(r&&r.v)||[];
   const campo=(l,x)=>`<div><small>${l}</small><b>${esc(x||'—')}</b></div>`;
   const fotosDe=l=>l._oficina?(l.fotos360||[]).map(x=>({p:typeof x==='string'?x:x.foto,pos:x.pos||''})):(l.avarias||[]).flatMap(a=>(a.fotos||[]).map(f=>({p:f,pos:a.peca})));
+  const nomeArq=id=>{const a=hist.arquivos.find(x=>x.id===id); return a?dd(a.ts):'—';};
   $('#drawer').innerHTML=`<div class="dr-head"><div><span class="ptag" style="font-size:16px">${esc(placa)}</span><h3>${todos.length} laudo(s)</h3></div><button class="dr-x" id="drX">✕</button></div>
-   <div class="dr-sec"><h4>Situação no Vetor</h4>${vetor?(v?`<div class="dr-grid">${campo('Status',v.st)}${campo('Filial',v.filial)}${campo('Regional',v.reg)}${campo('Modelo',v.mod)}${campo('Últ. movimento',v.ult?fmtData(v.ult):'')}${campo('Arquivo',fmtData(vetor.ts))}</div>${v.ult&&todos[0]&&v.ult>Date.parse(todos[0].dataHora)?'<div style="margin-top:8px"><span class="pg-flag">movimentada depois do último laudo</span></div>':''}`:'<div class="pm-mut">Placa fora do arquivo do Vetor carregado.</div>'):'<div class="pm-mut">Suba o arquivo do Vetor na Visão geral para ver o status.</div>'}</div>
+   <div class="dr-sec"><h4>Situação</h4><span class="pg-sit ${sit.k}">${esc(sit.rot)}</span>
+     ${v.length?`<table class="pg-arq"><thead><tr><th>Arquivo do Vetor</th><th>Status</th><th>Filial</th><th>Últ. mov.</th></tr></thead><tbody>${[...v].reverse().map(x=>`<tr><td>${esc(nomeArq(x[0]))}</td><td><b style="font-weight:600">${x[1]==null?'fora do arquivo':esc(x[1])}</b></td><td>${esc(x[3]||'')}</td><td>${x[2]?esc(dd(x[2])):'—'}</td></tr>`).join('')}</tbody></table>`:'<div class="pm-mut" style="margin-top:6px">Suba o arquivo do Vetor para acompanhar esta placa.</div>'}</div>
+   <div class="dr-sec"><h4>OM no GEO</h4>${geo.k==='om'?`<div class="dr-grid">${campo('OM',geo.om)}${campo('OS',geo.os)}${campo('Etapa',geo.etapa)}${campo('Fornecedor',geo.forn)}${campo('Previsão de saída',geo.prev?dd(geo.prev):'')}${campo('Arquivo',nomeArq(geo.id))}</div>`:geo.k==='semom'?'<div class="pm-mut">Sem OM ativa no arquivo do GEO.</div>':'<div class="pm-mut">Suba o arquivo do GEO para ver a OM.</div>'}</div>
    ${todos.map((l,i)=>{const fs=fotosDe(l);return `<div class="dr-sec"><h4>${nomeTipo(l)} · ${esc(fmtData(l.dataHora))}</h4><div class="pm-mut" style="margin-bottom:8px">${esc(l.loja)} · ${esc(l.responsavel||'')}${l.km?` · ${esc(l.km)} km`:''}</div>
      ${l._oficina?`<div class="dr-desc"><b style="color:#1d5fd1">Avaria ${l.origem==='Cliente'?'causada pelo cliente':'interna'}</b><br>Oficina: ${esc((l.oficina||{}).nome||'—')}${(l.oficina||{}).categoria?` (${esc(l.oficina.categoria)})`:''}</div>`:(l.avarias||[]).map(a=>`<div class="dr-desc" style="margin-bottom:6px"><b>${esc(a.peca)} · ${esc(a.tipo)}</b> ${pill(a.severidade,SVC)}<br><span class="pm-mut">${esc(a.motivo||'')}${a.descricao?' — '+esc(a.descricao):''}</span></div>`).join('')}
      ${l.obs?`<div class="pm-mut" style="margin-top:6px">Obs.: ${esc(l.obs)}</div>`:''}
-     ${fs.length?`<div class="dr-fotos" style="margin-top:8px">${fs.map((f,j)=>`<div class="f" data-foto="${esc(f.p)}" data-l="${i}" data-j="${j}" title="${esc(f.pos)}">…</div>`).join('')}</div>`:''}</div>`;}).join('')}`;
+     ${fs.length?`<div class="dr-fotos" style="margin-top:8px">${fs.map((f,j)=>`<div class="f" data-foto="${esc(f.p)}" data-l="${i}" data-j="${j}" title="${esc(f.pos)}">…</div>`).join('')}</div>`:''}
+     <div style="margin-top:10px"><button class="pm-btn pg-del" data-apagar="${esc(l.protocolo)}" type="button">🗑 Apagar este laudo</button></div></div>`;}).join('')}
+   ${todos.length>1?`<div class="dr-sec"><button class="pm-btn pg-del" id="drApagarTodos" type="button">🗑 Apagar todos os ${todos.length} laudos desta placa</button></div>`:''}`;
   $('#drawer').classList.add('open'); $('#dBg').classList.add('open'); $('#drX').onclick=fecharFicha;
   $('#drawer').querySelectorAll('.dr-fotos .f').forEach(el=>el.onclick=()=>{const l=todos[+el.dataset.l],fs=fotosDe(l),j=+el.dataset.j;
     abrirLB(fs.map(f=>f.p),j,{'Placa':placa,'Peça/Local':nomeTipo(l)+(fs[j].pos?' · '+fs[j].pos:'')});});
+  $('#drawer').querySelectorAll('[data-apagar]').forEach(b=>b.onclick=()=>apagarLaudos(todos.filter(l=>l.protocolo===b.dataset.apagar)));
+  if($('#drApagarTodos')) $('#drApagarTodos').onclick=()=>apagarLaudos(todos);
   carregarThumbs($('#drawer'));
 }
 $('#pViews').querySelectorAll('.pm-view').forEach(b=>b.onclick=()=>{pView=b.dataset.v;
@@ -1538,12 +1634,14 @@ function abrirFicha(id){
      ${campo('Fornecedor',r['Fornecedor'])}${campo('Categoria',r['Categoria'])}${campo('Loja',r['Loja'])}${campo('Regional',r['Regional'])}
      ${campo('KM',r['KM'])}${campo('Frota',r['Responsável'])}${campo('Registrado em',fmtData(r['Data/Hora']))}${campo('Protocolo',r['Protocolo'])}</div></div>
    <div class="dr-sec"><h4>Status</h4><div class="dr-st">${STATUS.map(s=>{const c=STC[s];return `<button data-s="${s}" class="${s===r['Status']?'on':''}" style="${s===r['Status']?`background:${c[1]}`:`color:${c[1]}`}">${s}</button>`;}).join('')}</div></div>
+   <div class="dr-sec"><h4>Apagar</h4><button class="pm-btn pg-del" id="drApagarLaudo" type="button">🗑 Apagar este laudo (todas as avarias dele)</button></div>
    <div class="dr-sec"><h4>Encaminhar</h4><div class="dr-act">
      <button class="pm-btn pri" id="drCopy">Copiar texto p/ fornecedor</button>
      <button class="pm-btn" id="drWpp">Enviar no WhatsApp</button>
      ${ghFiles[id]?`<a class="pm-btn" target="_blank" href="https://github.com/${GH.owner}/${GH.repo}/blob/${GH.branch}/${ghFiles[id]}">Ver no GitHub</a>`:''}</div></div>`;
   $('#drawer').classList.add('open'); $('#dBg').classList.add('open');
   $('#drX').onclick=fecharFicha;
+  $('#drApagarLaudo').onclick=()=>apagarLaudos(pLaudos.filter(l=>l.protocolo===r['Protocolo']));
   $('#drawer').querySelectorAll('.dr-fotos .f').forEach(f=>f.onclick=()=>abrirLB(imgs,+f.dataset.i,r));
   carregarThumbs($('#drawer'));
   $('#drawer').querySelectorAll('.dr-st button').forEach(b=>b.onclick=()=>mudarStatus(id,b.dataset.s));
