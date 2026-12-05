@@ -594,11 +594,18 @@ const API = localStorage.getItem('laudo_api') || CONFIG.API_URL;
   if(m){ localStorage.setItem('laudo_gh',decodeURIComponent(m[1]));
     history.replaceState(null,'',location.pathname+(location.hash.includes('painel')?'#painel':'')); } })();
 const GH = Object.assign({},CONFIG.GITHUB,{token:localStorage.getItem('laudo_gh')||''});
-const GH_ON = !!GH.token;
+const EH_PAINEL = location.hash.startsWith('#painel')||new URLSearchParams(location.search).has('painel');
+/* Frotas sem token no aparelho enviam pela PONTE (Cloudflare Worker): quem guarda o token do GitHub é o Worker,
+   não a página. A ponte só aceita gravar laudo/foto/índice e consultar o índice, e exige a senha do app. */
+const PONTE = 'https://laudos-avaria.rota-inspecao-a82c6b.workers.dev/gh/';
+const USA_PONTE = !GH.token && !EH_PAINEL;
+const GH_ON = !!GH.token || USA_PONTE;
 const b64 = str=>btoa(unescape(encodeURIComponent(str)));
 async function gh(path,opt={}){
-  const r=await fetch(`https://api.github.com/repos/${GH.owner}/${GH.repo}/${path}`,{cache:'no-store',...opt,headers:{
-    'Authorization':'Bearer '+GH.token,'Accept':opt.raw?'application/vnd.github.raw+json':'application/vnd.github+json',...(opt.headers||{})}});
+  const acesso=USA_PONTE?{'X-Senha':localStorage.getItem('laudo_senha')||''}:{'Authorization':'Bearer '+GH.token};
+  const r=await fetch(USA_PONTE?PONTE+path:`https://api.github.com/repos/${GH.owner}/${GH.repo}/${path}`,{cache:'no-store',...opt,headers:{
+    ...acesso,'Accept':opt.raw?'application/vnd.github.raw+json':'application/vnd.github+json',...(opt.headers||{})}});
+  if(USA_PONTE&&r.status===401){ localStorage.removeItem('laudo_senha'); if(window.abrirGate) abrirGate('Senha mudou: digite de novo'); }
   if(!r.ok){ let m=r.status; try{m+=' '+(await r.json()).message;}catch(e){} throw new Error('GitHub: '+m); }
   return opt.raw? r.text() : r.json();
 }
@@ -1594,18 +1601,21 @@ async function hashSenha(v){
 }
 const GATE_FALLBACK='sem-subtle:'+btoa('movida');
 const gateOk=async v=>{const h=await hashSenha(v.trim().toLowerCase()); return h===GATE_HASH||h===GATE_FALLBACK;};
-const ehPainel=location.hash.startsWith('#painel')||new URLSearchParams(location.search).has('painel');
-if(!ehPainel && localStorage.getItem(GATE_KEY)!=='ok'){
-  $('#gate').classList.remove('hidden');
-  const tentar=async()=>{ if(await gateOk($('#gateSenha').value)){ try{localStorage.setItem(GATE_KEY,'ok');}catch(e){} $('#gate').classList.add('hidden'); $('#gateErr').textContent=''; }
+function abrirGate(msg){ $('#gate').classList.remove('hidden'); $('#gateErr').textContent=msg||''; setTimeout(()=>$('#gateSenha').focus(),50); }
+window.abrirGate=abrirGate;
+if(!EH_PAINEL){
+  const tentar=async()=>{ const v=$('#gateSenha').value.trim().toLowerCase();
+    if(await gateOk(v)){ try{localStorage.setItem(GATE_KEY,'ok'); localStorage.setItem('laudo_senha',v);}catch(e){} $('#gate').classList.add('hidden'); $('#gateErr').textContent=''; $('#gateSenha').value=''; }
     else { $('#gateErr').textContent='Senha incorreta'; $('#gateSenha').select(); } };
   $('#gateOk').onclick=tentar; $('#gateSenha').addEventListener('keydown',e=>{if(e.key==='Enter') tentar();});
+  // pede a senha: quem nunca entrou, ou quem envia pela ponte e ainda não tem a senha guardada no aparelho
+  if(localStorage.getItem(GATE_KEY)!=='ok' || (USA_PONTE && !localStorage.getItem('laudo_senha'))) abrirGate();
 }
 
 /* ---------------- Boot ---------------- */
 atualizaFila();
 if(!REMOTO) $('#localBanner').classList.remove('hidden');
-if(location.hash.startsWith('#painel')||new URLSearchParams(location.search).has('painel')) initPainel(); else { renderPerfil(); perfil()?irPara(1):abrirCfg(); }
+if(EH_PAINEL) initPainel(); else { renderPerfil(); perfil()?irPara(1):abrirCfg(); }
 </script>
 </body>
 </html>
