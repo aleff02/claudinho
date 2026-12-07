@@ -1171,11 +1171,11 @@ function escolherOficina(nome){
   if(!laudo.oficina.categoria){const c=ofiCatDe(nome); if(c) laudo.oficina.categoria=c;}
   renderOficina(); salvarRascunhoAgora();
 }
-/* Washington Luiz e Congonhas: o fornecedor padrão é a Victore. Outro fornecedor exige justificativa. */
+/* Washington Luiz e Congonhas: tudo, menos funilaria e pintura, passa pela Victore. Outro fornecedor exige justificativa. */
 const semAc=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
 const lojaVictore=()=>/WASHINGTON|CONGONHAS/.test(semAc(laudo.loja));
 const ehVictore=n=>/VICTORE/.test(semAc(n));
-const exigeJust=()=>laudo.tipo==='oficina'&&lojaVictore()&&laudo.oficina.nome.trim().length>=3&&!ehVictore(laudo.oficina.nome);
+const exigeJust=()=>laudo.tipo==='oficina'&&lojaVictore()&&laudo.oficina.categoria!=='Funilaria e Pintura'&&laudo.oficina.nome.trim().length>=3&&!ehVictore(laudo.oficina.nome); // funilaria é livre; o resto passa pela Victore
 const JUSTS=['Recusa da Victore','Outro motivo'];
 function renderJust(){
   const box=$('#ofJust'), ex=exigeJust(); box.classList.toggle('hidden',!ex); if(!ex) return;
