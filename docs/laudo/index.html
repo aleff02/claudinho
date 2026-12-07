@@ -1372,7 +1372,18 @@ function baseFiltro(){ // tudo menos a aba de status
     (!q||Object.entries(r).filter(([k])=>k[0]!=='_').map(([,v])=>v).join(' ').toLowerCase().includes(q)));
 }
 function filtrados(){ const b=baseFiltro(); return stTab?b.filter(r=>r['Status']===stTab):b; }
+/* Placa com OM no arquivo do GEO = o carro já foi direcionado ao fornecedor: avaria "Pendente" passa a "Enviado ao fornecedor".
+   O status gravado no laudo não muda; só a visualização (r._manual guarda o original). Status já avançado à mão (Em reparo etc.) é mantido. */
+function aplicarGeo(){
+  pData.forEach(r=>{
+    if(r._manual===undefined) r._manual=r['Status'];
+    const g=geoDe(hist.placas[placaKey(r['Placa'])]);
+    r._om=g.k==='om'?g:null;
+    r['Status']=r._manual==='Pendente'&&r._om?'Enviado ao fornecedor':r._manual;
+  });
+}
 function renderPainel(){
+  aplicarGeo();
   const base=baseFiltro(), rs=stTab?base.filter(r=>r['Status']===stTab):base;
   const cnt=k=>base.filter(r=>r['Status']===k).length;
   const placas=new Set(base.map(r=>r['Placa'])).size;
@@ -1398,7 +1409,7 @@ function renderPainel(){
       <td>${pill(r['Gravidade'],SVC)}</td>
       <td>${esc(r['Loja'])}<small>${esc(r['Regional'])}</small></td>
       <td>${esc(fmtData(r['Data/Hora']))}<small>${esc(r['Responsável'])}</small></td>
-      <td>${pill(r['Status'],STC)}</td></tr>`;
+      <td>${pill(r['Status'],STC)}${r._om&&r._manual==='Pendente'?`<small title="Direcionado pela OM do GEO">OM ${esc(r._om.om)}</small>`:''}</td></tr>`;
   }).join('')||`<tr><td colspan="8"><div class="pm-empty">Nenhuma avaria encontrada com esses filtros.</div></td></tr>`;
   $('#pRows').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>abrirFicha(tr.dataset.id));
   $('#pFoot').textContent=`${rs.length} de ${pData.length} avaria(s)`;
@@ -1519,6 +1530,7 @@ function agrupar(L,chave,rot){
   return [...m.values()].map(x=>({nome:Object.entries(x.nomes).sort((a,b)=>b[1]-a[1])[0][0],...x,placas:x.placas.size})).sort((a,b)=>b.laudos-a.laudos||b.ult-a.ult);
 }
 function renderGeral(){
+  if(pData.length&&document.getElementById('pRows')) renderPainel();
   const box=$('#pGeral'); if(!box) return;
   if(!GH_ON){ box.innerHTML='<div class="pm-card"><b>Visão geral</b><div class="pm-mut" style="margin-top:6px">Disponível quando o painel está ligado ao GitHub (token salvo).</div></div>'; return; }
   const {L,placas}=dadosGeral();
@@ -1652,7 +1664,7 @@ function abrirFicha(id){
   $('#drawer').innerHTML=`
    <div class="dr-head"><div><span class="ptag" style="font-size:16px">${esc(r['Placa'])}</span>
      <h3>${esc(r['Peça/Local'])} · ${esc(r['Tipo de dano'])}</h3>
-     <div style="display:flex;gap:6px;flex-wrap:wrap">${pill(r['Gravidade'],SVC)} ${pill(r['Status'],STC)}</div></div>
+     <div style="display:flex;gap:6px;flex-wrap:wrap">${pill(r['Gravidade'],SVC)} ${pill(r['Status'],STC)}</div>${r._om?`<div class="pm-mut" style="margin-top:6px">OM <b>${esc(r._om.om)}</b>${r._om.etapa?' · '+esc(r._om.etapa):''}${r._om.forn?' · '+esc(r._om.forn):''}${r._manual==='Pendente'?' — direcionado ao fornecedor (arquivo do GEO)':''}</div>`:''}</div>
      <button class="dr-x" id="drX">✕</button></div>
    <div class="dr-sec"><h4>Fotos (${r._fotos.length})</h4>
      ${imgs.length?`<div class="dr-fotos">${imgs.map((p,i)=>`<div class="f" data-foto="${esc(p)}" data-i="${i}">Carregando…</div>`).join('')}</div>`:''}
@@ -1682,12 +1694,12 @@ function abrirFicha(id){
 function fecharFicha(){ $('#drawer').classList.remove('open'); $('#dBg').classList.remove('open'); fichaId=null; }
 $('#dBg').onclick=fecharFicha;
 async function mudarStatus(id,st){
-  const r=pData.find(x=>String(x['ID'])===String(id)); if(!r||r['Status']===st) return;
+  const r=pData.find(x=>String(x['ID'])===String(id)); if(!r||r._manual===st) return;
   $('#drawer').querySelectorAll('.dr-st button').forEach(b=>b.disabled=true);
   try{ if(GH_ON) await statusGH(id,st); else {
       const res=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'status',key:sessionStorage.getItem('laudo_key'),id,status:st})});
       const j=await res.json(); if(!j.ok) throw new Error(j.error);}
-    r['Status']=st; renderPainel(); abrirFicha(id); toast('Status: '+st+' ✓');
+    r['Status']=st; r._manual=st; renderPainel(); abrirFicha(id); toast('Status: '+st+' ✓');
   }catch(e){toast('Erro: '+e.message); abrirFicha(id);}
 }
 
