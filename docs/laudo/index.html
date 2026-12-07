@@ -442,6 +442,11 @@ body.pmode:before{display:none}
         <div class="sug hidden" id="ofSug"></div>
       </div>
       <div class="platehint" id="ofHint" style="text-align:left"></div>
+      <div id="ofJust" class="hidden" style="margin-top:12px">
+        <label class="f">Por que liberou para outro fornecedor? (obrigatório)</label>
+        <div class="chips" id="ofJustChips"></div>
+        <textarea id="ofJustTxt" rows="2" placeholder="Explique o motivo" style="width:100%;margin-top:8px"></textarea>
+      </div>
     </div>
   </section>
 
@@ -714,7 +719,7 @@ let step = 1;
 let laudo = novoLaudo();
 let edit = null; // avaria em edição
 function perfil(){try{return JSON.parse(localStorage.getItem('laudo_perfil')||'null');}catch(e){return null;}}
-function novoLaudo(){ const p=perfil()||{}; return {tipo:'loja',placa:'',loja:p.loja||'',km:'',resp:p.nome||'',obs:'',avarias:[],fotos360:[],fotosId:{placa:'',hodometro:''},origem:'',oficina:{nome:'',categoria:''}}; }
+function novoLaudo(){ const p=perfil()||{}; return {tipo:'loja',placa:'',loja:p.loja||'',km:'',resp:p.nome||'',obs:'',avarias:[],fotos360:[],fotosId:{placa:'',hodometro:''},origem:'',oficina:{nome:'',categoria:'',just:'',justTxt:''}}; }
 
 const $ = s=>document.querySelector(s);
 const el = (t,a={},h='')=>{const e=document.createElement(t);Object.assign(e,a);if(h)e.innerHTML=h;return e;};
@@ -1024,6 +1029,10 @@ $('#btnNext').onclick=async()=>{
       if(laudo.fotos360.length<4) return toast(`Faltam ${4-laudo.fotos360.length} foto(s): mínimo de 4 ao redor do carro`);
       if(!laudo.origem) return toast('Diga se a avaria foi do cliente ou interna');
       if(laudo.oficina.nome.trim().length<3) return toast('Informe o nome da oficina');
+      if(exigeJust()){
+        if(!laudo.oficina.just) return toast('Diga por que liberou para outro fornecedor');
+        if(laudo.oficina.just==='Outro motivo'&&(laudo.oficina.justTxt||'').trim().length<5) return toast('Explique o motivo (mín. 5 letras)');
+      }
       return irPara(3);
     }
     if(!laudo.avarias.length) return toast('Registre pelo menos uma avaria'); return irPara(3);
@@ -1040,7 +1049,7 @@ async function enviar(){
   const base={action:'laudo',protocolo:protocolo(),dataHora:new Date().toISOString(),placa:laudo.placa,loja:laudo.loja,
     regional:LOJA2REG[laudo.loja]||'',km:laudo.km,responsavel:laudo.resp,obs:laudo.obs,fotosId:{placa:laudo.fotosId.placa,hodometro:laudo.fotosId.hodometro}};
   const payload=laudo.tipo==='oficina'
-    ? {...base,tipo:'oficina',origem:laudo.origem,oficina:{nome:laudo.oficina.nome.trim(),categoria:laudo.oficina.categoria||''},avarias:[],fotos360:laudo.fotos360.map(x=>({pos:x.pos,foto:x.f}))}
+    ? {...base,tipo:'oficina',origem:laudo.origem,oficina:{nome:laudo.oficina.nome.trim(),categoria:laudo.oficina.categoria||'',...(exigeJust()?{justificativa:laudo.oficina.just,justificativaTexto:(laudo.oficina.justTxt||'').trim()}:{})},avarias:[],fotos360:laudo.fotos360.map(x=>({pos:x.pos,foto:x.f}))}
     : {...base,tipo:'loja',avarias:laudo.avarias.map(a=>({peca:a.peca,categoria:a.cat,fornecedor:a.fornecedor,tipo:a.tipo,severidade:a.sev,motivo:a.motivos.join(', '),descricao:a.desc,fotos:a.fotos}))};
   const b=$('#btnNext'); b.disabled=true; b.innerHTML='<span class="spin"></span>Enviando…'; $('#sendErr').textContent='';
   let online=false;
@@ -1097,7 +1106,7 @@ function exportarExcel(rows,nome){
 
 /* Resumo WhatsApp */
 function textoResumo(p){
-  if(p.tipo==='oficina') return `*CHECKLIST L4* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n🔧 ${p.oficina.nome}${p.oficina.categoria?' ('+p.oficina.categoria+')':''}\n⚠️ Avaria ${p.origem==='Cliente'?'causada pelo cliente':'interna'}\n📷 ${p.fotos360.length} foto(s) ao redor do carro${p.obs?'\nObs.: '+p.obs:''}`;
+  if(p.tipo==='oficina') return `*CHECKLIST L4* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n🔧 ${p.oficina.nome}${p.oficina.categoria?' ('+p.oficina.categoria+')':''}${p.oficina.justificativa?'\n⚠️ Liberado p/ outro fornecedor: '+p.oficina.justificativa+(p.oficina.justificativaTexto?' — '+p.oficina.justificativaTexto:''):''}\n⚠️ Avaria ${p.origem==='Cliente'?'causada pelo cliente':'interna'}\n📷 ${p.fotos360.length} foto(s) ao redor do carro${p.obs?'\nObs.: '+p.obs:''}`;
   let t=`*LAUDO DE AVARIA* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n`;
   const g={}; p.avarias.forEach(a=>(g[a.fornecedor]=g[a.fornecedor]||[]).push(a));
   Object.entries(g).forEach(([f,as])=>{t+=`\n*→ ${f}*\n`;as.forEach(a=>t+=`• ${a.peca}: ${a.tipo} (${a.severidade})\n  Motivo: ${a.motivo}\n${a.descricao?'  '+a.descricao+'\n':''}`);});
@@ -1158,10 +1167,24 @@ function mostrarSug(){
   box.classList.remove('hidden');
 }
 function escolherOficina(nome){
-  laudo.oficina.nome=nome; $('#ofNome').value=nome; $('#ofSug').classList.add('hidden');
+  laudo.oficina.nome=nome; $('#ofNome').value=nome; $('#ofSug').classList.add('hidden'); renderJust();
   if(!laudo.oficina.categoria){const c=ofiCatDe(nome); if(c) laudo.oficina.categoria=c;}
   renderOficina(); salvarRascunhoAgora();
 }
+/* Washington Luiz e Congonhas: o fornecedor padrão é a Victore. Outro fornecedor exige justificativa. */
+const semAc=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+const lojaVictore=()=>/WASHINGTON|CONGONHAS/.test(semAc(laudo.loja));
+const ehVictore=n=>/VICTORE/.test(semAc(n));
+const exigeJust=()=>laudo.tipo==='oficina'&&lojaVictore()&&laudo.oficina.nome.trim().length>=3&&!ehVictore(laudo.oficina.nome);
+const JUSTS=['Recusa da Victore','Outro motivo'];
+function renderJust(){
+  const box=$('#ofJust'), ex=exigeJust(); box.classList.toggle('hidden',!ex); if(!ex) return;
+  const cg=$('#ofJustChips'); cg.innerHTML='';
+  JUSTS.forEach(j=>{const c=el('div',{className:'chip'+(laudo.oficina.just===j?' on':'')},esc(j));c.onclick=()=>{laudo.oficina.just=j;renderJust();salvarRascunhoAgora();};cg.append(c);});
+  const t=$('#ofJustTxt'); if(t!==document.activeElement) t.value=laudo.oficina.justTxt||'';
+  t.placeholder=laudo.oficina.just==='Outro motivo'?'Explique o motivo (obrigatório)':'Detalhe, se quiser (ex.: protocolo da recusa)';
+}
+$('#ofJustTxt').addEventListener('input',e=>{laudo.oficina.justTxt=e.target.value;});
 function renderOficina(){
   const box=$('#ofFotos'); box.innerHTML='';
   laudo.fotos360.forEach((x,i)=>{const p=el('div',{className:'ph'},`<img src="${x.f}"><span class="pos">${esc(x.pos)}</span><button>×</button>`);
@@ -1176,9 +1199,9 @@ function renderOficina(){
   OFI_CATS.forEach(c0=>{const c=el('div',{className:'chip'+(laudo.oficina.categoria===c0?' on':'')},esc(c0));
     c.onclick=()=>{laudo.oficina.categoria=laudo.oficina.categoria===c0?'':c0;renderOficina();};cg.append(c);});
   if($('#ofNome')!==document.activeElement) $('#ofNome').value=laudo.oficina.nome;
-  ofiHint();
+  ofiHint(); renderJust();
 }
-$('#ofNome').addEventListener('input',e=>{ laudo.oficina.nome=e.target.value; ofiHint(); mostrarSug(); });
+$('#ofNome').addEventListener('input',e=>{ laudo.oficina.nome=e.target.value; ofiHint(); renderJust(); mostrarSug(); });
 $('#ofNome').addEventListener('focus',mostrarSug);
 $('#ofNome').addEventListener('blur',()=>setTimeout(()=>$('#ofSug').classList.add('hidden'),150));
 
@@ -1638,7 +1661,7 @@ function abrirPlaca(placa){
      ${v.length?`<table class="pg-arq"><thead><tr><th>Arquivo do Vetor</th><th>Status</th><th>Filial</th><th>Últ. mov.</th></tr></thead><tbody>${[...v].reverse().map(x=>`<tr><td>${esc(nomeArq(x[0]))}</td><td><b style="font-weight:600">${x[1]==null?'fora do arquivo':esc(x[1])}</b></td><td>${esc(x[3]||'')}</td><td>${x[2]?esc(dd(x[2])):'—'}</td></tr>`).join('')}</tbody></table>`:'<div class="pm-mut" style="margin-top:6px">Suba o arquivo do Vetor para acompanhar esta placa.</div>'}</div>
    <div class="dr-sec"><h4>OM no GEO</h4>${geo.k==='om'?`<div class="dr-grid">${campo('OM',geo.om)}${campo('OS',geo.os)}${campo('Etapa',geo.etapa)}${campo('Fornecedor',geo.forn)}${campo('Previsão de saída',geo.prev?dd(geo.prev):'')}${campo('Arquivo',nomeArq(geo.id))}</div>`:geo.k==='semom'?'<div class="pm-mut">Sem OM ativa no arquivo do GEO.</div>':'<div class="pm-mut">Suba o arquivo do GEO para ver a OM.</div>'}</div>
    ${todos.map((l,i)=>{const fs=fotosDe(l);return `<div class="dr-sec"><h4>${nomeTipo(l)} · ${esc(fmtData(l.dataHora))}</h4><div class="pm-mut" style="margin-bottom:8px">${esc(l.loja)} · ${esc(l.responsavel||'')}${l.km?` · ${esc(l.km)} km`:''}</div>
-     ${l._oficina?`<div class="dr-desc"><b style="color:#1d5fd1">Avaria ${l.origem==='Cliente'?'causada pelo cliente':'interna'}</b><br>Oficina: ${esc((l.oficina||{}).nome||'—')}${(l.oficina||{}).categoria?` (${esc(l.oficina.categoria)})`:''}</div>`:(l.avarias||[]).map(a=>`<div class="dr-desc" style="margin-bottom:6px"><b>${esc(a.peca)} · ${esc(a.tipo)}</b> ${pill(a.severidade,SVC)}<br><span class="pm-mut">${esc(a.motivo||'')}${a.descricao?' — '+esc(a.descricao):''}</span></div>`).join('')}
+     ${l._oficina?`<div class="dr-desc"><b style="color:#1d5fd1">Avaria ${l.origem==='Cliente'?'causada pelo cliente':'interna'}</b><br>Oficina: ${esc((l.oficina||{}).nome||'—')}${(l.oficina||{}).categoria?` (${esc(l.oficina.categoria)})`:''}${(l.oficina||{}).justificativa?`<br><b style="color:#c81e3a">Liberado p/ outro fornecedor:</b> ${esc(l.oficina.justificativa)}${l.oficina.justificativaTexto?' — '+esc(l.oficina.justificativaTexto):''}`:''}</div>`:(l.avarias||[]).map(a=>`<div class="dr-desc" style="margin-bottom:6px"><b>${esc(a.peca)} · ${esc(a.tipo)}</b> ${pill(a.severidade,SVC)}<br><span class="pm-mut">${esc(a.motivo||'')}${a.descricao?' — '+esc(a.descricao):''}</span></div>`).join('')}
      ${l.obs?`<div class="pm-mut" style="margin-top:6px">Obs.: ${esc(l.obs)}</div>`:''}
      ${fs.length?`<div class="dr-fotos" style="margin-top:8px">${fs.map((f,j)=>`<div class="f" data-foto="${esc(f.p)}" data-l="${i}" data-j="${j}" title="${esc(f.pos)}">…</div>`).join('')}</div>`:''}
      <div style="margin-top:10px"><button class="pm-btn pg-del" data-apagar="${esc(l.protocolo)}" type="button">🗑 Apagar este laudo</button></div></div>`;}).join('')}
