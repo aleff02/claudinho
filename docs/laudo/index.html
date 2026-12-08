@@ -96,7 +96,6 @@ svg.car{width:100%;max-width:300px;height:auto;filter:drop-shadow(0 0 18px rgba(
 .btn:disabled{opacity:.4;pointer-events:none}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));
   background:rgba(13,10,8,.97);border-top:1px solid var(--line);box-shadow:0 -8px 20px rgba(0,0,0,.45);z-index:5}
-.bar.kb{display:none} /* teclado aberto: a barra não cobre o campo nem a lista de sugestões */
 .bar .btn{padding-top:13px;padding-bottom:13px}
 .bar .in{max-width:560px;margin:0 auto;display:flex;gap:10px}
 .bar .btn.ghost{flex:0 0 30%}
@@ -1030,9 +1029,8 @@ function irPara(n){
   if(n===3) renderResumo();
   scrollTo({top:0,behavior:'smooth'});
 }
-/* Teclado aberto → esconde a barra Voltar/Continuar; ao sair do campo ela volta. */
-document.addEventListener('focusin',e=>{ if(e.target.matches('input:not([type=file]),textarea')) $('#bar').classList.add('kb'); });
-document.addEventListener('focusout',()=>setTimeout(()=>{ if(!document.activeElement||!document.activeElement.matches('input:not([type=file]),textarea')) $('#bar').classList.remove('kb'); },120));
+/* Campo longo ou com lista (oficina, justificativa, descrição): ao tocar, rola para o campo ficar no meio da tela, acima da barra e do teclado. */
+document.addEventListener('focusin',e=>{ if(e.target.matches('textarea,#ofNome')){ const t=e.target; setTimeout(()=>{ try{t.scrollIntoView({block:'center',behavior:'smooth'});}catch(x){} },350); } });
 $('#btnBack').onclick=()=>irPara(step-1);
 $('#btnNext').onclick=async()=>{
   if(step===1){
