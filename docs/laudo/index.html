@@ -767,7 +767,7 @@ function mostrarLojas(){
   const lista=LOJAS_ORD.map(o=>[pts(o),o]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]).slice(0,8).map(x=>x[1]);
   if(!lista.length||(lista.length===1&&lista[0].k===q)){box.classList.add('hidden');return;}
   box.innerHTML=''; lista.forEach(o=>{const b=el('button',{type:'button'},`<span>${esc(o.n)}</span><small>${esc(LOJA2REG[o.n])}</small>`);
-    b.onmousedown=b.ontouchstart=e=>e.preventDefault();
+    b.onmousedown=e=>e.preventDefault();
     b.onclick=()=>{$('#cfgLoja').value=o.n;box.classList.add('hidden');$('#cfgLoja').dispatchEvent(new Event('input'));};box.append(b);});
   box.classList.remove('hidden');
 }
@@ -1213,7 +1213,7 @@ function mostrarSug(){
   box.innerHTML=''; 
   if(!lista.length||(lista.length===1&&ofiKey(lista[0].nome)===ofiKey($('#ofNome').value))){box.classList.add('hidden');return;}
   lista.forEach(o=>{const b=el('button',{type:'button'},`<span>${esc(o.nome)}</span>${o.ativo?'<small>ativo</small>':''}`);
-    b.onmousedown=b.ontouchstart=e=>e.preventDefault(); // não tira o foco do campo antes do clique
+    b.onmousedown=e=>e.preventDefault(); // não tira o foco do campo antes do clique
     b.onclick=()=>escolherOficina(o.nome); box.append(b);});
   box.classList.remove('hidden');
 }
