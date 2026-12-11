@@ -7,7 +7,7 @@ const REPO = "aleff02/laudos-avaria";
 const REF = "REF_DO_APP";
 const BASE = "https://raw.githubusercontent.com/aleff02/claudinho/" + REF + "/docs/laudo/";
 const ORIGENS = new Set(["https://aleff02.github.io", "https://laudos-avaria.rota-inspecao-a82c6b.workers.dev"]);
-const TIPOS = { "index.html": "text/html; charset=utf-8", "manifest.json": "application/manifest+json; charset=utf-8" };
+const TIPOS = { "sw.js": "text/javascript; charset=utf-8", "index.html": "text/html; charset=utf-8", "manifest.json": "application/manifest+json; charset=utf-8" };
 const MAX_CORPO = 6_000_000;
 
 const cors = req => {

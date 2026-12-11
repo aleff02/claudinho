@@ -1102,36 +1102,54 @@ async function enviar(){
     : {...base,tipo:'loja',avarias:laudo.avarias.map(a=>({peca:a.peca,categoria:a.cat,fornecedor:a.fornecedor,tipo:a.tipo,severidade:a.sev,motivo:a.motivos.join(', '),descricao:a.desc,fotos:a.fotos}))};
   const b=$('#btnNext'); b.disabled=true; b.innerHTML='<span class="spin"></span>Enviando…'; $('#sendErr').textContent='';
   let online=false;
-  if(REMOTO){
+  if(REMOTO&&navigator.onLine){
     try{ await enviarRemoto(payload); online=true; }
-    catch(e){ console.error(e); $('#sendErr').textContent='Sem conexão com a base agora — o laudo ficou salvo no aparelho e pode ser reenviado depois.'; }
+    catch(e){ console.error(e); $('#sendErr').textContent='Sem conexão com a base agora — o laudo ficou salvo no aparelho e será enviado quando houver sinal.'; }
   }
   if(!online) salvarLocal(payload);
   registrarHistorico(payload); if(payload.tipo==='oficina') ofiAprender(payload.oficina.nome,payload.oficina.categoria);
   kvOp('del','atual').catch(()=>{});
   ultimo=payload; b.disabled=false;
   $('#protoTxt').textContent=payload.protocolo;
-  $('#doneMsg').textContent=online?(GH_ON?'Enviado para o GitHub.':'Enviado para a base central.')+' A equipe vai encaminhar ao fornecedor.':'Salvo neste aparelho (📦 no topo). Exporte o Excel ou mande o resumo.';
+  $('#doneMsg').textContent=online?(GH_ON?'Enviado para o GitHub.':'Enviado para a base central.')+' A equipe vai encaminhar ao fornecedor.':'Sem sinal: laudo salvo neste aparelho (📦 no topo). Será enviado sozinho quando houver sinal — abra o app com internet.';
   irPara(4);
 }
 
 /* Fila local */
-function fila(){try{return JSON.parse(localStorage.getItem('laudo_fila')||'[]');}catch(e){return[];}}
-function salvarLocal(p){const f=fila();f.push(p);try{localStorage.setItem('laudo_fila',JSON.stringify(f));}catch(e){
-  // sem espaço: guarda sem fotos
-  p.avarias.forEach(a=>a.fotos=[]);(p.fotos360||[]).forEach(x=>x.foto='');if(p.fotosId)p.fotosId={placa:'',hodometro:''};f[f.length-1]=p;localStorage.setItem('laudo_fila',JSON.stringify(f));toast('Fotos não couberam no aparelho');}
-  atualizaFila();}
+/* A fila fica no IndexedDB (cabe as fotos) e é espelhada em memória */
+let FILA=[], enviandoFila=false;
+function fila(){return FILA;}
+const gravarFila=()=>kvOp('put','fila',FILA).catch(e=>{console.error(e);toast('Sem espaço para guardar o laudo no aparelho');});
+function salvarLocal(p){FILA.push(p);gravarFila();atualizaFila();}
+async function carregarFila(){
+  try{FILA=(await kvOp('get','fila'))||[];}catch(e){FILA=[];}
+  try{const v=JSON.parse(localStorage.getItem('laudo_fila')||'[]'); if(v.length){FILA.push(...v);localStorage.removeItem('laudo_fila');await gravarFila();}}catch(e){} // migra a fila antiga
+  atualizaFila(); autoEnviar();
+}
+/* Envia sozinho os laudos guardados quando há sinal (ao abrir, ao voltar a conexão, ao voltar para o app) */
+async function autoEnviar(){
+  if(enviandoFila||!REMOTO||!FILA.length||!navigator.onLine) return;
+  enviandoFila=true; let ok=0;
+  try{
+    for(const p of [...FILA]){
+      try{await enviarRemoto(p); FILA=FILA.filter(x=>x!==p); ok++; await gravarFila(); atualizaFila();}catch(e){console.warn('reenvio',e); break;}
+    }
+  }finally{enviandoFila=false;}
+  if(ok) toast(`${ok} laudo(s) guardado(s) foram enviados ✓`);
+}
+window.addEventListener('online',autoEnviar);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) autoEnviar();});
 function atualizaFila(){$('#filaN').textContent=fila().length;}
 $('#btnFila').onclick=async()=>{
   const f=fila(); if(!f.length) return toast('Nenhum laudo pendente no aparelho');
   if(REMOTO && confirm(`Reenviar ${f.length} laudo(s)?`)){
     const rest=[];
     for(const p of f){try{await enviarRemoto(p);}catch(e){rest.push(p);}}
-    localStorage.setItem('laudo_fila',JSON.stringify(rest)); atualizaFila();
+    FILA=rest; await gravarFila(); atualizaFila();
     return toast(rest.length?`${rest.length} ainda pendente(s)`:'Todos enviados ✓');
   }
   exportarExcel(linhasDe(f),'laudos-avaria-aparelho');
-  if(confirm('Excel baixado. Limpar os laudos salvos no aparelho?')){localStorage.removeItem('laudo_fila');atualizaFila();}
+  if(confirm('Excel baixado. Limpar os laudos salvos no aparelho?')){FILA=[];gravarFila();atualizaFila();}
 };
 function linhasDe(laudos){
   const out=[]; laudos.forEach(p=>p.tipo==='oficina'?out.push({'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,
@@ -1834,7 +1852,9 @@ if(!EH_PAINEL){
 }
 
 /* ---------------- Boot ---------------- */
-atualizaFila();
+carregarFila();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(/iphone|ipad/i.test(navigator.userAgent)&&!navigator.standalone&&!EH_PAINEL) setTimeout(()=>toast('Para usar sem sinal: Compartilhar → Adicionar à Tela de Início'),1500);
 if(!REMOTO) $('#localBanner').classList.remove('hidden');
 if(EH_PAINEL) initPainel(); else { renderPerfil(); perfil()?irPara(1):abrirCfg(); }
 </script>
