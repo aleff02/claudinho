@@ -1522,7 +1522,7 @@ $('#pExport').onclick=()=>{
 const norm=v=>String(v??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const placaKey=v=>String(v??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const nomeTipo=l=>l._oficina?nomeOf(l.loja):'Loja';
-let gPer='todos', gBusca='', gSit='', gDia='', gSel=new Set(); // gDia: 'AAAA-MM-DD|categoria' (filtro vindo da tabela "o que virou avaria")
+let gPer='todos', gBusca='', gSit='', gDia='', gReg='', gLoja='', gSel=new Set(); // gDia: 'AAAA-MM-DD|categoria' (filtro vindo da tabela "o que virou avaria")
 /* Improdutivo = carro em Avaria ou Reparo Mecânico no Vetor. Qualquer outro status = saiu do improdutivo. */
 const IMPROD=new Set(['avaria','reparo mecanico']);
 const ehImp=st=>IMPROD.has(norm(st));
@@ -1606,9 +1606,12 @@ function situacaoDe(r){
   return pi===true?{k:'saiu',det:'agora',rot:'Saiu do improdutivo'}:{k:'saiu',det:pi===false?'ja':'primeira',rot:pi===false?'Já estava fora':'Fora do improdutivo'};
 }
 const geoDe=r=>{const g=r&&r.g; if(!g) return {k:'sem'}; return g.ausente||!g.om?{k:'semom'}:{k:'om',...g};};
+/* laudos dentro do filtro de Regional/Loja da Visão geral (a regional vem gravada no laudo; formato antigo sem regional cai em LOJA2REG) */
+const regDe=l=>l.regional||LOJA2REG[l.loja]||'';
+const laudosF=()=>pLaudos.filter(l=>(!gReg||regDe(l)===gReg)&&(!gLoja||l.loja===gLoja));
 function dadosGeral(){
   const per=gPer==='todos'?0:+gPer, ini=per?(per===1?new Date().setHours(0,0,0,0):Date.now()-per*864e5):0;
-  const L=pLaudos.filter(l=>!ini||Date.parse(l.dataHora)>=ini);
+  const L=laudosF().filter(l=>!ini||Date.parse(l.dataHora)>=ini);
   const porPlaca=new Map();
   L.forEach(l=>{const k=placaKey(l.placa); if(!porPlaca.has(k)) porPlaca.set(k,{placa:k,laudos:[]}); porPlaca.get(k).laudos.push(l);});
   porPlaca.forEach(x=>{x.laudos.sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora)); x.ult=x.laudos[0]; x.h=hist.placas[x.placa]||null;
@@ -1623,7 +1626,7 @@ function dadosGeral(){
 const DCATS=[['virou','Virou avaria','#d93025'],['ja','Já estava improdutiva','#b7791f'],['nao','Não virou avaria','#1d9e75'],['sem','Sem dado no Vetor','#6b7280']];
 function avariaPorDia(){
   const lim=Date.now()-30*864e5, dias=new Map(), cel=new Map();
-  pLaudos.forEach(l=>{const ts=Date.parse(l.dataHora); if(!ts||ts<lim) return; const d=new Date(ts), k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  laudosF().forEach(l=>{const ts=Date.parse(l.dataHora); if(!ts||ts<lim) return; const d=new Date(ts), k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
     if(!dias.has(k)) dias.set(k,new Map()); const m=dias.get(k), p=placaKey(l.placa); if(!m.has(p)||ts<m.get(p)) m.set(p,ts);});
   const linhas=[...dias.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,m])=>{
     const r={k,placas:m.size,virou:0,ja:0,nao:0,sem:0,om:0};
@@ -1647,10 +1650,10 @@ function renderGeral(){
   const {L,placas}=dadosGeral();
   const nFotos=L.reduce((s,l)=>s+(l._oficina?(l.fotos360||[]).length:(l.avarias||[]).reduce((t,a)=>t+(a.fotos||[]).length,0)),0);
   const frotas=agrupar(L,l=>l.responsavel,l=>String(l.responsavel||'—').trim()), lojas=agrupar(L,l=>l.loja,l=>l.loja||'—');
-  const hoje0=new Date().setHours(0,0,0,0), nHoje=pLaudos.filter(l=>Date.parse(l.dataHora)>=hoje0).length;
+  const hoje0=new Date().setHours(0,0,0,0), nHoje=laudosF().filter(l=>Date.parse(l.dataHora)>=hoje0).length;
   const kpis=[['Laudos',L.length,'#ff6a13',`${L.filter(l=>!l._oficina).length} Loja · ${L.filter(l=>l._oficina).length} Oficina/L4`],['Placas',placas.length,'#1d5fd1','veículos diferentes'],['Quem lança',frotas.filter(f=>f.nome!=='—').length,'#6b3fd1','frotas com laudo'],['Lojas',lojas.filter(f=>f.nome!=='—').length,'#127a46','lojas com laudo'],['Fotos',nFotos,'#e0a100','enviadas'],['Hoje',nHoje,'#c81e3a','laudos lançados hoje']];
   const dias=[]; for(let i=13;i>=0;i--){const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i); dias.push({t:+d,loja:0,l4:0,rot:`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`});}
-  pLaudos.forEach(l=>{const t=new Date(l.dataHora).setHours(0,0,0,0),d=dias.find(x=>x.t===t); if(d) l._oficina?d.l4++:d.loja++;});
+  laudosF().forEach(l=>{const t=new Date(l.dataHora).setHours(0,0,0,0),d=dias.find(x=>x.t===t); if(d) l._oficina?d.l4++:d.loja++;});
   const maxD=Math.max(1,...dias.map(d=>d.loja+d.l4));
   const temV=hist.arquivos.some(a=>a.tipo==='vetor'), temG=hist.arquivos.some(a=>a.tipo==='geo');
   const n=k=>placas.filter(FILTROS[k]).length;
@@ -1673,11 +1676,13 @@ function renderGeral(){
       ${temV?`${chip('imp','No improdutivo')}${chip('saiu','Saíram do improdutivo')}${chip('agora','↳ saíram desde o arquivo anterior')}${chip('voltou','Voltaram ao improdutivo')}${chip('fora','Fora do arquivo')}`:''}
       ${temG?`${chip('comOM','Com OM ativa')}${chip('impSemOM','Improdutivo sem OM')}${chip('saiuComOM','Saiu, mas a OM segue ativa')}`:''}</div></div>`:'';
   const tabQuem=(arr,t)=>`<table class="pg-tab pg-fixo"><colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:10%"><col style="width:9%"><col style="width:21%"></colgroup><thead><tr><th>${t}</th><th class="n">Laudos</th><th class="n">Placas</th><th class="n">Loja</th><th class="n">Oficina</th><th>Última</th></tr></thead><tbody>${arr.slice(0,12).map(x=>`<tr><td><b style="font-weight:600">${esc(x.nome)}</b></td><td class="n">${x.laudos}</td><td class="n">${x.placas}</td><td class="n">${x.loja||'·'}</td><td class="n">${x.l4||'·'}</td><td>${x.ult?ago(x.ult):'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="pm-mut">Sem laudos no período.</td></tr>'}</tbody></table>`;
+  const regOpc=[...new Set(pLaudos.map(regDe).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')), lojaOpc=[...new Set(pLaudos.filter(l=>!gReg||regDe(l)===gReg).map(l=>l.loja).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  if(gLoja&&!lojaOpc.includes(gLoja)) gLoja='';
   const avDia=avariaPorDia();
   let lista=placas.filter(p=>(!gDia||(avDia.cel.get(gDia)||new Set()).has(p.placa))&&(!gSit||FILTROS[gSit](p))&&(!gBusca||[p.placa,...p.laudos.map(l=>l.loja),...p.laudos.map(l=>l.responsavel)].some(v=>norm(v).includes(norm(gBusca)))));
   gSel=new Set([...gSel].filter(k=>placas.some(p=>p.placa===k)));
   box.innerHTML=`${arqBox}
-    <div class="pg-filtros" style="margin-top:4px"><select id="gPer"><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="todos">Todo o período</option></select></div>
+    <div class="pg-filtros" style="margin-top:4px"><select id="gPer"><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="todos">Todo o período</option></select><select id="gReg"><option value="">Todas as regionais</option>${regOpc.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('')}</select><select id="gLoja"><option value="">Todas as lojas</option>${lojaOpc.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>${gReg||gLoja?'<button class="pm-btn" id="gLimparLR" type="button">Limpar regional/loja</button>':''}</div>
     <div class="pm-kpis">${kpis.map(([l,v,c,sub])=>`<div class="pm-kpi" style="--c:${c}"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`).join('')}</div>
     <div class="pg-grid">
       <div class="pg-card" style="grid-column:1/-1"><h3>Laudos por dia (últimos 14 dias)</h3><div class="pg-bars">${dias.map(d=>`<div class="pg-bar" title="${d.rot}: ${d.loja} Loja · ${d.l4} Oficina/L4"><i class="o" style="height:${d.l4/maxD*100}%"></i><i class="l" style="height:${d.loja/maxD*100}%"></i><small>${d.rot.slice(0,2)}</small></div>`).join('')}</div><div class="pg-leg"><b style="background:#ff6a13"></b>Loja<b style="background:#1d5fd1"></b>L4</div></div>
@@ -1698,7 +1703,10 @@ function renderGeral(){
         <td><span class="pg-sit ${p.sit.k}">${esc(p.sit.rot)}</span></td>
         <td>${g.k==='om'?`<b style="font-weight:600">OM ${esc(g.om)}</b><small style="display:block;color:var(--m)">${esc(g.etapa||'')}${g.prev?' · prev. '+esc(dd(g.prev)):''}</small>`:g.k==='semom'?'<span class="pm-mut">sem OM ativa</span>':'<span class="pm-mut">—</span>'}${p.alerta?`<span class="pg-flag" style="display:block;margin-top:3px">${esc(p.alerta)}</span>`:''}</td></tr>`;}).join('')||'<tr><td colspan="9" class="pm-mut">Nenhuma placa com este filtro.</td></tr>'}</tbody></table>
       ${lista.length>150?`<div class="pm-mut" style="margin-top:8px">Mostrando 150 de ${lista.length}: use a busca ou o Excel.</div>`:''}</div>`;
-  $('#gPer').value=gPer;
+  $('#gPer').value=gPer; $('#gReg').value=gReg; $('#gLoja').value=gLoja;
+  $('#gReg').onchange=e=>{gReg=e.target.value;gLoja='';gDia='';renderGeral();};
+  $('#gLoja').onchange=e=>{gLoja=e.target.value;gDia='';renderGeral();};
+  if($('#gLimparLR')) $('#gLimparLR').onclick=()=>{gReg='';gLoja='';gDia='';renderGeral();};
   $('#gPer').onchange=e=>{gPer=e.target.value;renderGeral();};
   const bu=$('#gBusca'); bu.oninput=()=>{gBusca=bu.value;clearTimeout(bu._t);bu._t=setTimeout(()=>{renderGeral();const x=$('#gBusca');x.focus();x.setSelectionRange(x.value.length,x.value.length);},120);};
   box.querySelectorAll('.pg-chip').forEach(c=>c.onclick=()=>{gSit=gSit===c.dataset.sit?'':c.dataset.sit;renderGeral();});
