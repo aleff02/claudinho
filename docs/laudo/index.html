@@ -1522,7 +1522,7 @@ $('#pExport').onclick=()=>{
 const norm=v=>String(v??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const placaKey=v=>String(v??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const nomeTipo=l=>l._oficina?nomeOf(l.loja):'Loja';
-let gPer='todos', gBusca='', gSit='', gSel=new Set();
+let gPer='todos', gBusca='', gSit='', gDia='', gSel=new Set(); // gDia: 'AAAA-MM-DD|categoria' (filtro vindo da tabela "o que virou avaria")
 /* Improdutivo = carro em Avaria ou Reparo Mecânico no Vetor. Qualquer outro status = saiu do improdutivo. */
 const IMPROD=new Set(['avaria','reparo mecanico']);
 const ehImp=st=>IMPROD.has(norm(st));
@@ -1617,6 +1617,22 @@ function dadosGeral(){
     x.alerta=x.sit.k==='imp'&&x.geo.k==='semom'?'Improdutivo sem OM':x.sit.k==='saiu'&&x.geo.k==='om'?'Saiu, mas a OM segue ativa':'';});
   return {L,placas:[...porPlaca.values()].sort((a,b)=>Date.parse(b.ult.dataHora)-Date.parse(a.ult.dataHora))};
 }
+/* "O que virou avaria": para cada dia de laudo e cada placa, compara a data do laudo com o status/última movimentação da placa no Vetor mais recente.
+   virou = hoje em Avaria/Reparo e a movimentação é DEPOIS do laudo · ja = já estava improdutiva antes do laudo · nao = hoje fora de Avaria/Reparo
+   sem = placa fora do arquivo, sem data de movimentação ou sem arquivo do Vetor. */
+const DCATS=[['virou','Virou avaria','#d93025'],['ja','Já estava improdutiva','#b7791f'],['nao','Não virou avaria','#1d9e75'],['sem','Sem dado no Vetor','#6b7280']];
+function avariaPorDia(){
+  const lim=Date.now()-30*864e5, dias=new Map(), cel=new Map();
+  pLaudos.forEach(l=>{const ts=Date.parse(l.dataHora); if(!ts||ts<lim) return; const d=new Date(ts), k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    if(!dias.has(k)) dias.set(k,new Map()); const m=dias.get(k), p=placaKey(l.placa); if(!m.has(p)||ts<m.get(p)) m.set(p,ts);});
+  const linhas=[...dias.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,m])=>{
+    const r={k,placas:m.size,virou:0,ja:0,nao:0,sem:0,om:0};
+    m.forEach((ts,p)=>{const h=hist.placas[p], v=(h&&h.v)||[], cur=v[v.length-1]; let c='sem';
+      if(cur&&cur[1]!=null){ if(!ehImp(cur[1])) c='nao'; else if(cur[2]!=null) c=cur[2]>=ts?'virou':'ja'; }
+      r[c]++; if(geoDe(h).k==='om') r.om++; const kk=k+'|'+c; if(!cel.has(kk)) cel.set(kk,new Set()); cel.get(kk).add(p);});
+    return r;});
+  return {linhas,cel};
+}
 const FILTROS={imp:p=>p.sit.k==='imp',saiu:p=>p.sit.k==='saiu',agora:p=>p.sit.det==='agora',voltou:p=>p.sit.det==='voltou',fora:p=>p.sit.k==='fora',sem:p=>p.sit.k==='sem',impSemOM:p=>p.alerta==='Improdutivo sem OM',saiuComOM:p=>p.alerta==='Saiu, mas a OM segue ativa',comOM:p=>p.geo.k==='om'};
 const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4); if(m<1) return 'agora'; if(m<60) return `há ${m} min`; const h=Math.round(m/60); if(h<24) return `há ${h} h`; return `há ${Math.round(h/24)} d`;};
 function agrupar(L,chave,rot){
@@ -1657,19 +1673,25 @@ function renderGeral(){
       ${temV?`${chip('imp','No improdutivo')}${chip('saiu','Saíram do improdutivo')}${chip('agora','↳ saíram desde o arquivo anterior')}${chip('voltou','Voltaram ao improdutivo')}${chip('fora','Fora do arquivo')}`:''}
       ${temG?`${chip('comOM','Com OM ativa')}${chip('impSemOM','Improdutivo sem OM')}${chip('saiuComOM','Saiu, mas a OM segue ativa')}`:''}</div></div>`:'';
   const tabQuem=(arr,t)=>`<table class="pg-tab pg-fixo"><colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:10%"><col style="width:9%"><col style="width:21%"></colgroup><thead><tr><th>${t}</th><th class="n">Laudos</th><th class="n">Placas</th><th class="n">Loja</th><th class="n">Oficina</th><th>Última</th></tr></thead><tbody>${arr.slice(0,12).map(x=>`<tr><td><b style="font-weight:600">${esc(x.nome)}</b></td><td class="n">${x.laudos}</td><td class="n">${x.placas}</td><td class="n">${x.loja||'·'}</td><td class="n">${x.l4||'·'}</td><td>${x.ult?ago(x.ult):'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="pm-mut">Sem laudos no período.</td></tr>'}</tbody></table>`;
-  let lista=placas.filter(p=>(!gSit||FILTROS[gSit](p))&&(!gBusca||[p.placa,...p.laudos.map(l=>l.loja),...p.laudos.map(l=>l.responsavel)].some(v=>norm(v).includes(norm(gBusca)))));
+  const avDia=avariaPorDia();
+  let lista=placas.filter(p=>(!gDia||(avDia.cel.get(gDia)||new Set()).has(p.placa))&&(!gSit||FILTROS[gSit](p))&&(!gBusca||[p.placa,...p.laudos.map(l=>l.loja),...p.laudos.map(l=>l.responsavel)].some(v=>norm(v).includes(norm(gBusca)))));
   gSel=new Set([...gSel].filter(k=>placas.some(p=>p.placa===k)));
   box.innerHTML=`${arqBox}
     <div class="pg-filtros" style="margin-top:4px"><select id="gPer"><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="todos">Todo o período</option></select></div>
     <div class="pm-kpis">${kpis.map(([l,v,c,sub])=>`<div class="pm-kpi" style="--c:${c}"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`).join('')}</div>
     <div class="pg-grid">
       <div class="pg-card" style="grid-column:1/-1"><h3>Laudos por dia (últimos 14 dias)</h3><div class="pg-bars">${dias.map(d=>`<div class="pg-bar" title="${d.rot}: ${d.loja} Loja · ${d.l4} Oficina/L4"><i class="o" style="height:${d.l4/maxD*100}%"></i><i class="l" style="height:${d.loja/maxD*100}%"></i><small>${d.rot.slice(0,2)}</small></div>`).join('')}</div><div class="pg-leg"><b style="background:#ff6a13"></b>Loja<b style="background:#1d5fd1"></b>L4</div></div>
+      ${temV?`<div class="pg-card" style="grid-column:1/-1"><h3>O que virou avaria — por dia do laudo</h3>
+        <div class="pm-mut" style="font-size:12.5px;margin:-4px 0 8px">Cada placa conta uma vez no dia em que recebeu laudo (últimos 30 dias), comparada ao Vetor mais recente: <b>virou avaria</b> = hoje em Avaria/Reparo e a movimentação é posterior ao laudo · <b>já estava</b> = já estava improdutiva antes do laudo · <b>não virou</b> = hoje fora de Avaria/Reparo. Clique num número para ver as placas.</div>
+        <div style="overflow-x:auto;max-height:340px;overflow-y:auto"><table class="pg-tab"><thead><tr><th>Dia</th><th class="n">Placas</th>${DCATS.map(c=>`<th class="n" style="color:${c[2]}">${c[1]}</th>`).join('')}<th class="n">Com OM no GEO</th></tr></thead><tbody>
+        ${avDia.linhas.map(r=>`<tr><td><b style="font-weight:600">${r.k.split('-').reverse().slice(0,2).join('/')}</b></td><td class="n">${r.placas}</td>${DCATS.map(c=>`<td class="n">${r[c[0]]?`<a href="#" class="pg-dia" data-dia="${r.k}|${c[0]}" style="color:${c[2]};font-weight:700${gDia===r.k+'|'+c[0]?';text-decoration:underline':''}">${r[c[0]]}</a>`:'<span class="pm-mut">·</span>'}</td>`).join('')}<td class="n">${r.om||'<span class="pm-mut">·</span>'}</td></tr>`).join('')||'<tr><td colspan="7" class="pm-mut">Sem laudos nos últimos 30 dias.</td></tr>'}
+        </tbody></table></div></div>`:`<div class="pg-card" style="grid-column:1/-1"><h3>O que virou avaria — por dia do laudo</h3><div class="pm-mut">Suba o arquivo do Vetor (botão acima) para ver o que virou avaria em cada dia.</div></div>`}
       <div class="pg-card"><h3>Quem está lançando</h3>${tabQuem(frotas,'Frota')}</div>
       <div class="pg-card"><h3>Lojas</h3>${tabQuem(lojas,'Loja')}</div>
       ${chips}
     </div>
     <div class="pg-card" style="margin-top:14px"><h3>Placas lançadas (${lista.length})</h3>
-      <div class="pg-filtros"><input id="gBusca" placeholder="🔍 Placa, loja ou frota" value="${esc(gBusca)}"><button class="pm-btn" id="gExport" type="button">⬇ Exportar Excel</button>${gSit?'<button class="pm-btn" id="gLimparSit" type="button">Limpar filtro</button>':''}${gSel.size?`<button class="pm-btn pg-del" id="gApagarSel" type="button">🗑 Apagar laudos de ${gSel.size} placa(s)</button>`:''}</div>
+      <div class="pg-filtros"><input id="gBusca" placeholder="🔍 Placa, loja ou frota" value="${esc(gBusca)}"><button class="pm-btn" id="gExport" type="button">⬇ Exportar Excel</button>${gDia?`<span class="pm-mut" style="font-size:12.5px">Filtro: ${esc(gDia.split('|')[0].split('-').reverse().slice(0,2).join('/'))} · ${esc((DCATS.find(c=>c[0]===gDia.split('|')[1])||[])[1]||'')}</span>`:''}${gSit||gDia?'<button class="pm-btn" id="gLimparSit" type="button">Limpar filtro</button>':''}${gSel.size?`<button class="pm-btn pg-del" id="gApagarSel" type="button">🗑 Apagar laudos de ${gSel.size} placa(s)</button>`:''}</div>
       <table class="pg-tab"><thead><tr><th style="width:30px"></th><th>Placa</th><th>Tipo</th><th class="n">Laudos</th><th>Último laudo</th><th>Loja · frota</th><th>Vetor agora</th><th>Situação</th><th>OM (GEO)</th></tr></thead><tbody>
       ${lista.slice(0,150).map(p=>{const u=p.ult,a=p.agora,g=p.geo;return `<tr data-placa="${esc(p.placa)}"><td><input type="checkbox" class="pg-sel" data-sel="${esc(p.placa)}"${gSel.has(p.placa)?' checked':''}></td><td><span class="ptag">${esc(p.placa)}</span></td><td>${p.tipos.map(t=>`<span class="pill2" style="background:${t!=='Loja'?'#e8f0ff':'#fff4d6'};color:${t!=='Loja'?'#1d5fd1':'#9a6700'}">${t}</span>`).join(' ')}</td><td class="n">${p.laudos.length}</td><td>${esc(fmtData(u.dataHora))}</td><td>${esc(u.loja)}<small style="display:block;color:var(--m)">${esc(u.responsavel||'')}</small></td>
         <td>${a?`<b style="font-weight:600">${esc(a.st)}</b><small style="display:block;color:var(--m)">${esc(a.filial||'')}${a.ult?' · mov. '+esc(dd(a.ult)):''}</small>`:'<span class="pm-mut">—</span>'}</td>
@@ -1680,7 +1702,8 @@ function renderGeral(){
   $('#gPer').onchange=e=>{gPer=e.target.value;renderGeral();};
   const bu=$('#gBusca'); bu.oninput=()=>{gBusca=bu.value;clearTimeout(bu._t);bu._t=setTimeout(()=>{renderGeral();const x=$('#gBusca');x.focus();x.setSelectionRange(x.value.length,x.value.length);},120);};
   box.querySelectorAll('.pg-chip').forEach(c=>c.onclick=()=>{gSit=gSit===c.dataset.sit?'':c.dataset.sit;renderGeral();});
-  if($('#gLimparSit')) $('#gLimparSit').onclick=()=>{gSit='';renderGeral();};
+  if($('#gLimparSit')) $('#gLimparSit').onclick=()=>{gSit='';gDia='';renderGeral();};
+  box.querySelectorAll('.pg-dia').forEach(a=>a.onclick=e=>{e.preventDefault(); gDia=gDia===a.dataset.dia?'':a.dataset.dia; gSit=''; if(gDia) gPer='todos'; renderGeral(); if(gDia) box.querySelector('#gBusca')?.scrollIntoView({behavior:'smooth',block:'center'});});
   box.querySelectorAll('tr[data-placa]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('.pg-sel')) return; abrirPlaca(tr.dataset.placa); });
   box.querySelectorAll('.pg-sel').forEach(c=>c.onchange=()=>{c.checked?gSel.add(c.dataset.sel):gSel.delete(c.dataset.sel);renderGeral();});
   if($('#gApagarSel')) $('#gApagarSel').onclick=()=>apagarLaudos(pLaudos.filter(l=>gSel.has(placaKey(l.placa))));
