@@ -31,3 +31,9 @@ O token não fica no código (o repositório do site é público). Se o link vaz
 Sem a URL configurada o app funciona em **modo local**: salva no aparelho, exporta Excel e manda resumo por WhatsApp.
 
 Fotos vão para a pasta do Drive "Laudos de Avaria - Fotos" e o link fica na planilha.
+
+## Van e Desmobilização
+- **Van** (só aparece nas lojas de aeroporto): checklist de vistoria com condições externas, internas (inclui TV), mecânicas e funcionais, documentação e segurança, avarias e observações, resultado da vistoria. Cada item é OK / NC / NA.
+- **Desmobilização** (todas as lojas): envio ou recebimento, datas, origem/destino, danos marcados no desenho do carro (R/A/D), combustível, pneus, acessórios (S/N), fotos do carro, observações e assinatura do transportador e do responsável (RAC/SMV).
+- Os dois geram um **PDF** no próprio aparelho (botão na tela final) com os dados, fotos e assinaturas. O PDF usa a biblioteca `jspdf.umd.min.js` (guardada junto do app).
+- No app Android, o PDF é salvo em Downloads (`MainActivity.kt` ajustado para o tipo PDF: precisa gerar um APK novo).
