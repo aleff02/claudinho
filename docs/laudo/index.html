@@ -199,6 +199,7 @@ td a{color:var(--cyan)}
 .perfil button{margin-left:auto}
 
 /* ======== CÂMERA ======== */
+#vrecB.rec span{border-radius:6px;background:#d93025}
 .cam{position:fixed;inset:0;background:#000;z-index:60;display:none;overflow:hidden;font-family:Inter,sans-serif;color:#fff}
 .cam.open{display:block}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -540,6 +541,7 @@ body.pmode:before{display:none}
   <label class="f">Fotos (até 4)</label>
   <div class="photos" id="shPhotos"></div>
   <input type="file" id="fileIn" accept="image/*" capture="environment" class="hidden">
+  <input type="file" id="vidIn" accept="video/*" capture="environment" class="hidden">
   <div class="err" id="shErr"></div>
   <div class="row" style="margin-top:12px">
     <button class="btn ghost" id="shCancel">Cancelar</button>
@@ -548,6 +550,13 @@ body.pmode:before{display:none}
 </div></div>
 
 <!-- ================= CÂMERA DO APP ================= -->
+<div class="cam" id="vrec">
+  <video id="vrecV" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
+  <div class="cam-top"><button class="cam-ib" id="vrecX" title="Fechar">✕</button><div class="cam-tt"><b id="vrecT">Vídeo 360° · 0:00 / 0:40</b><small id="vrecP"></small></div><span style="width:44px"></span></div>
+  <div class="cam-hint" id="vrecH">Dê a volta completa no carro, devagar. Toque no botão para começar (máx. 40 s)</div>
+  <div class="cam-bot" style="justify-content:center"><button class="cam-shot" id="vrecB" title="Gravar"><span id="vrecS"></span></button></div>
+  <div class="cam-err hidden" id="vrecE"></div>
+</div>
 <div class="cam" id="cam">
   <video id="camV" playsinline muted autoplay></video>
   <div class="cam-frame"><i></i><i></i><i></i><i></i><div class="cam-scan"></div></div>
@@ -698,7 +707,13 @@ async function enviarGitHub(p){
   }
   const sobe=async(f,nome)=>{ if(typeof f!=='string'||!f.startsWith('data:')) return f; const ext=f.startsWith('data:image/webp')?'webp':f.startsWith('data:image/png')?'png':'jpg', path=`fotos/${mes}/${p.placa}_${p.protocolo}_${nome}.${ext}`;
     try{ await ghPut(path,f.split(',')[1],`foto ${p.placa} ${p.protocolo}`); }catch(e){ if(!/422/.test(e.message)) throw e; } return path; };
-  if(dados.van){ for(const [j,f] of (dados.van.fotos||[]).entries()) dados.van.fotos[j]=await sobe(f,`van-${j+1}`); }
+  const vd=dados.van&&dados.van.video; // vídeo 360°: vai em pedaços pequenos (a ponte limita o corpo de cada envio)
+  if(typeof vd==='string'&&vd.startsWith('data:')){
+    const mime=vd.slice(5,vd.indexOf(';')), ext=mime.includes('mp4')?'mp4':'webm', b=vd.split(',')[1], N=300000, partes=[]; // N múltiplo de 4: cada pedaço é base64 válido
+    for(let i=0;i*N<b.length;i++){ const path=`fotos/${mes}/${p.placa}_${p.protocolo}_van-video.${ext}.p${String(i+1).padStart(2,'0')}`;
+      try{ await ghPut(path,b.slice(i*N,(i+1)*N),`video ${p.placa} ${p.protocolo}`); }catch(e){ if(!/422/.test(e.message)) throw e; } partes.push(path); }
+    dados.van.video={mime,seg:dados.van.videoSeg,partes}; delete dados.van.videoSeg;
+  }
   if(dados.des){ for(const [j,f] of (dados.des.fotos||[]).entries()) dados.des.fotos[j]=await sobe(f,`des-${j+1}`);
     dados.des.transportador.assinatura=await sobe(dados.des.transportador.assinatura,'ass-transp'); dados.des.responsavel.assinatura=await sobe(dados.des.responsavel.assinatura,'ass-resp'); }
   const path=`laudos/${mes}/${p.protocolo}.json`;
@@ -1169,7 +1184,7 @@ $('#btnFila').onclick=async()=>{
   if(confirm('Excel baixado. Limpar os laudos salvos no aparelho?')){FILA=[];gravarFila();atualizaFila();}
 };
 function linhasDe(laudos){
-  const out=[]; laudos.forEach(p=>p.tipo==='van'||p.tipo==='desmob'?out.push({'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,'Fornecedor':'','Categoria':p.tipo==='van'?'Checklist Van':'Desmobilização','Peça/Local':p.tipo==='van'?(p.van||{}).resultado:`${(p.des||{}).origem} > ${(p.des||{}).destino}`,'Tipo de dano':'','Gravidade':'','Motivo do reparo':'','Descrição':p.tipo==='van'?(p.van||{}).texto:(p.des||{}).obs,'Fotos':p.tipo==='van'?((p.van||{}).fotos||[]).length:((p.des||{}).fotos||[]).length,'Responsável':p.responsavel,'Obs. geral':p.obs,'Status':'Pendente'}):p.tipo==='oficina'?out.push({'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,
+  const out=[]; laudos.forEach(p=>p.tipo==='van'||p.tipo==='desmob'?out.push({'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,'Fornecedor':'','Categoria':p.tipo==='van'?'Checklist Van':'Desmobilização','Peça/Local':p.tipo==='van'?(p.van||{}).resultado:`${(p.des||{}).origem} > ${(p.des||{}).destino}`,'Tipo de dano':'','Gravidade':'','Motivo do reparo':'','Descrição':p.tipo==='van'?(p.van||{}).texto:(p.des||{}).obs,'Fotos':p.tipo==='van'?(((p.van||{}).video||{}).partes?1:0):((p.des||{}).fotos||[]).length,'Responsável':p.responsavel,'Obs. geral':p.obs,'Status':'Pendente'}):p.tipo==='oficina'?out.push({'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,
     'Fornecedor':p.oficina?.categoria||nomeOf(p.loja),'Categoria':'Checklist '+nomeOf(p.loja),'Peça/Local':'Entrada na oficina: '+(p.oficina?.nome||''),'Tipo de dano':'Avaria '+(p.origem||''),'Gravidade':'','Motivo do reparo':'',
     'Descrição':p.obs||'','Fotos':(p.fotos360||[]).length,'Responsável':p.responsavel,'Obs. geral':p.obs,'Status':'Pendente'}):p.avarias.forEach((a,i)=>out.push({
     'Protocolo':p.protocolo,'Data/Hora':new Date(p.dataHora).toLocaleString('pt-BR'),'Placa':p.placa,'Loja':p.loja,'Regional':p.regional,'KM':p.km,
@@ -1191,7 +1206,7 @@ function exportarExcel(rows,nome){
 /* Resumo WhatsApp */
 function textoResumo(p){
   if(p.tipo==='van'){const v=p.van,n=r=>v.itens.reduce((a,sc)=>a+sc.itens.filter(i=>i.r===r).length,0),nc=v.itens.flatMap(sc=>sc.itens.filter(i=>i.r==='nc').map(i=>`• ${i.item}${i.o?': '+i.o:''}`));
-    return `*CHECKLIST VAN (${v.vistoria})* ${p.protocolo}\n🚐 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\nResultado: ${v.resultado}\nOK ${n('ok')} · NC ${n('nc')} · NA ${n('na')}${nc.length?'\n'+nc.join('\n'):''}${v.texto?'\nObs.: '+v.texto:''}`;}
+    return `*CHECKLIST VAN (${v.vistoria})* ${p.protocolo}\n🚐 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\nResultado: ${v.resultado}\nOK ${n('ok')} · NC ${n('nc')} · NA ${n('na')}${nc.length?'\n'+nc.join('\n'):''}${v.texto?'\nObs.: '+v.texto:''}${v.video?'\n🎥 Vídeo 360° anexado ('+vidSeg(v)+' s)':''}`;}
   if(p.tipo==='desmob'){const d=p.des; return `*DESMOBILIZAÇÃO (${d.sentido})* ${p.protocolo}\n📦 *${p.placa}* · ${d.modelo}${d.cor?' '+d.cor:''}${p.km?' · '+p.km+' km':''}\n${d.origem} ➜ ${d.destino}\nSaída ${d.saida.split('-').reverse().join('/')}${d.chegada?' · Chegada '+d.chegada.split('-').reverse().join('/'):''}\nCombustível: ${d.combustivel} · Danos marcados: ${Object.keys(d.danos).length}\nTransportador: ${d.transportador.nome}\nResponsável (${d.responsavel.org}): ${d.responsavel.nome}${d.obs?'\nObs.: '+d.obs:''}`;}
   if(p.tipo==='oficina') return `*CHECKLIST ${nomeOf(p.loja).toUpperCase()}* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n🔧 ${p.oficina.nome}${p.oficina.categoria?' ('+p.oficina.categoria+')':''}${p.oficina.justificativa?'\n⚠️ Liberado p/ outro fornecedor: '+p.oficina.justificativa+(p.oficina.justificativaTexto?' — '+p.oficina.justificativaTexto:''):''}\n⚠️ Avaria ${p.origem==='Cliente'?'causada pelo cliente':'interna'}\n📷 ${p.fotos360.length} foto(s) ao redor do carro${p.obs?'\nObs.: '+p.obs:''}`;
   let t=`*LAUDO DE AVARIA* ${p.protocolo}\n🚗 *${p.placa}* · ${p.loja}${p.km?' · '+p.km+' km':''}\n👤 ${p.responsavel}\n`;
@@ -1754,7 +1769,7 @@ function renderGeral(){
 /* ---- apagar laudos (laudo + fotos + índice no GitHub) ---- */
 async function apagarLaudos(lista){
   if(!lista.length) return;
-  const fotosDe=l=>[...(l.avarias||[]).flatMap(a=>a.fotos||[]),...(l.fotos360||[]).map(x=>typeof x==='string'?x:x.foto),...Object.values(l.fotosId||{})].filter(f=>f&&!/^https?:/.test(f));
+  const fotosDe=l=>[...(l.avarias||[]).flatMap(a=>a.fotos||[]),...(l.fotos360||[]).map(x=>typeof x==='string'?x:x.foto),...Object.values(l.fotosId||{}),...(((l.van||{}).video||{}).partes||[])].filter(f=>f&&!/^https?:/.test(f));
   const nF=lista.reduce((s,l)=>s+fotosDe(l).length,0);
   const ok=await dialogo('Apagar laudo(s)?',`Vão ser apagados <b>${lista.length}</b> laudo(s) e <b>${nF}</b> foto(s) do GitHub, das placas <b>${[...new Set(lista.map(l=>placaKey(l.placa)))].slice(0,6).join(', ')}</b>${new Set(lista.map(l=>placaKey(l.placa))).size>6?'…':''}.<br><br>Não dá para desfazer pelo painel (o GitHub guarda o histórico interno).`,[{t:'Cancelar',cls:'ghost',v:false},{t:'Apagar',cls:'orange',v:true}]);
   if(!ok) return;
@@ -1794,6 +1809,7 @@ function abrirPlaca(placa){
      ${l._oficina?`<div class="dr-desc"><b style="color:#1d5fd1">Avaria ${l.origem==='Cliente'?'causada pelo cliente':'interna'}</b><br>Oficina: ${esc((l.oficina||{}).nome||'—')}${(l.oficina||{}).categoria?` (${esc(l.oficina.categoria)})`:''}${(l.oficina||{}).justificativa?`<br><b style="color:#c81e3a">Liberado p/ outro fornecedor:</b> ${esc(l.oficina.justificativa)}${l.oficina.justificativaTexto?' — '+esc(l.oficina.justificativaTexto):''}`:''}</div>`:(l.avarias||[]).map(a=>`<div class="dr-desc" style="margin-bottom:6px"><b>${esc(a.peca)} · ${esc(a.tipo)}</b> ${pill(a.severidade,SVC)}<br><span class="pm-mut">${esc(a.motivo||'')}${a.descricao?' — '+esc(a.descricao):''}</span></div>`).join('')}
      ${l.tipo==='van'&&l.van?`<div class="dr-desc"><b style="color:#1d5fd1">${esc(l.van.vistoria)} · ${esc(l.van.resultado)}</b><br>${esc(l.van.modelo)}${l.van.ano?' · '+esc(l.van.ano):''} · NC: ${l.van.itens.flatMap(sc=>sc.itens.filter(i=>i.r==='nc').map(i=>esc(i.item)+(i.o?' ('+esc(i.o)+')':''))).join('; ')||'nenhum'}${l.van.texto?'<br>'+esc(l.van.texto):''}</div>`:''}
      ${l.tipo==='desmob'&&l.des?`<div class="dr-desc"><b style="color:#1d5fd1">${esc(l.des.sentido)}: ${esc(l.des.origem)} ➜ ${esc(l.des.destino)}</b><br>${esc(l.des.modelo)}${l.des.cor?' · '+esc(l.des.cor):''} · combustível ${esc(l.des.combustivel)} · ${Object.keys(l.des.danos||{}).length} dano(s) marcado(s)<br>Transportador: ${esc(l.des.transportador.nome)} · Responsável (${esc(l.des.responsavel.org)}): ${esc(l.des.responsavel.nome)}${l.des.obs?'<br>'+esc(l.des.obs):''}</div>`:''}
+     ${l.tipo==='van'&&l.van&&l.van.video&&l.van.video.partes?`<div style="margin-top:8px" data-vid="${i}"><button class="pm-btn" type="button">▶ Ver vídeo 360° (${l.van.video.seg} s)</button></div>`:''}
      ${l.obs?`<div class="pm-mut" style="margin-top:6px">Obs.: ${esc(l.obs)}</div>`:''}
      ${fs.length?`<div class="dr-fotos" style="margin-top:8px">${fs.map((f,j)=>`<div class="f" data-foto="${esc(f.p)}" data-l="${i}" data-j="${j}" title="${esc(f.pos)}">…</div>`).join('')}</div>`:''}
      <div style="margin-top:10px"><button class="pm-btn pg-del" data-apagar="${esc(l.protocolo)}" type="button">🗑 Apagar este laudo</button></div></div>`;}).join('')}
@@ -1803,6 +1819,10 @@ function abrirPlaca(placa){
     abrirLB(fs.map(f=>f.p),j,{'Placa':placa,'Peça/Local':nomeTipo(l)+(fs[j].pos?' · '+fs[j].pos:'')});});
   $('#drawer').querySelectorAll('[data-apagar]').forEach(b=>b.onclick=()=>apagarLaudos(todos.filter(l=>l.protocolo===b.dataset.apagar)));
   if($('#drApagarTodos')) $('#drApagarTodos').onclick=()=>apagarLaudos(todos);
+  $('#drawer').querySelectorAll('[data-vid] button').forEach(b=>b.onclick=async()=>{ const box=b.parentNode, v=todos[+box.dataset.vid].van.video; b.disabled=true; b.textContent='Carregando vídeo…';
+    try{ const bl=[]; for(const q of v.partes) bl.push(await (await fetch(await fotoURL(q))).blob());
+      const u=URL.createObjectURL(new Blob(bl,{type:v.mime})); box.innerHTML=`<video src="${u}" controls playsinline style="width:100%;border-radius:10px;background:#000"></video><a class="pm-btn" href="${u}" download="video360.${v.mime.includes('mp4')?'mp4':'webm'}" style="display:inline-block;margin-top:6px">⬇ Baixar vídeo</a>`;
+    }catch(e){ b.disabled=false; b.textContent='▶ Ver vídeo 360°'; toast('Erro ao carregar o vídeo'); } });
   carregarThumbs($('#drawer'));
 }
 $('#pViews').querySelectorAll('.pm-view').forEach(b=>b.onclick=()=>{pView=b.dataset.v;
@@ -1899,7 +1919,7 @@ const VAN_SECOES=[
  ['Documentação e segurança',['CRLV/documentação do veículo','Manual do proprietário','Chave principal e reserva','Triângulo de sinalização','Macaco e chave de roda','Equipamentos obrigatórios conforme legislação']]
 ];
 const VAN_RES=['Aprovado – veículo em condições de uso','Aprovado com ressalvas – necessita acompanhamento','Reprovado – necessita manutenção antes da liberação'];
-const novoVan=()=>({vistoria:'Entrada',modelo:'',ano:'',itens:{},texto:'',resultado:'',fotos:[]});
+const novoVan=()=>({vistoria:'Entrada',modelo:'',ano:'',itens:{},texto:'',resultado:'',video:'',videoSeg:0});
 const DES_PNEUS=[['dd','Dianteiro direito'],['de','Dianteiro esquerdo'],['es','Estepe'],['td','Traseiro direito'],['te','Traseiro esquerdo']];
 const DES_ACESS=[['Chave contato','Chave reserva','Tampão porta-malas','Tapetes','Para-brisa diant.','Bateria'],['Limpador diant.','Limpador tras.','Bancos','Rádio','Alto falantes','Ar-condicionado'],['Multimídia/GPS','Painel','Documento','Manual veículo','Retrovisores','Frisos laterais','Antena externa'],['Farol de milha','Rodas','Calotas','Chave de roda','Macaco','Triângulo','Extintor']];
 const DES_COMB=['Vazio','1/4','1/2','3/4','Cheio'];
@@ -1916,7 +1936,54 @@ function fotosGrid(box,arr,alvo){
   if(a.length<alvo().max){const ad=el('div',{className:'add'},'📷');ad.onclick=()=>abrirCamera(alvo());box.append(ad);}
 }
 /* ---- Van ---- */
-const vanAlvo=()=>alvoFotos(()=>vanD().fotos,'Foto da van',()=>fotosGrid($('#vanFotos'),()=>vanD().fotos,vanAlvo()));
+/* ---- Vídeo 360° da van (obrigatório, até VID_MAX s) ---- */
+const VID_MAX=40; let vrecStream=null, vrecRec=null, vrecTimer=null;
+const vidSeg=v=>Math.round(v.video&&typeof v.video==='object'?v.video.seg:v.videoSeg||0);
+const fmtSeg=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
+const lerDataURL=b=>new Promise((ok,er)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=er;r.readAsDataURL(b);});
+function vanVideoUI(){
+  const v=vanD(), box=$('#vanVid'); if(!box) return;
+  box.innerHTML=v.video?`<video controls playsinline preload="metadata" style="width:100%;border-radius:10px;background:#000;max-height:260px"></video>
+    <small style="color:var(--mut);display:block;margin:6px 0">🎥 ${fmtSeg(v.videoSeg||0)} · ${kbDe(v.video)} KB</small><button type="button" class="chip" id="vanVidRe">↻ Regravar</button>`
+    :`<button type="button" class="chip big" id="vanVidGo" style="justify-content:center">🎥 Gravar vídeo 360°</button><small style="color:var(--mut);display:block;margin-top:6px">Dê uma volta completa no carro. A gravação para sozinha em ${VID_MAX} s.</small>`;
+  if(v.video) fetch(v.video).then(r=>r.blob()).then(b=>{const e=box.querySelector('video'); if(e) e.src=URL.createObjectURL(b);});
+  const b=$('#vanVidGo')||$('#vanVidRe'); b.onclick=abrirGravacao;
+}
+async function salvaVideo(blob,seg){
+  const v=vanD(); if(blob.size>12e6) return toast('Vídeo muito grande (máx. ~12 MB). Grave de novo, mais curto.');
+  v.video=await lerDataURL(blob); v.videoSeg=Math.round(seg); vanVideoUI(); salvarRascunhoAgora();
+}
+function fechaGravacao(){
+  clearInterval(vrecTimer); if(vrecRec&&vrecRec.state!=='inactive'){vrecRec.onstop=null;try{vrecRec.stop();}catch(e){}} vrecRec=null;
+  if(vrecStream){vrecStream.getTracks().forEach(t=>t.stop());vrecStream=null;} $('#vrecV').srcObject=null; $('#vrec').classList.remove('open');
+}
+async function abrirGravacao(){
+  const semMR=!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia;
+  if(!semMR){
+    $('#vrecE').classList.add('hidden'); $('#vrecB').classList.remove('rec'); $('#vrecT').textContent=`Vídeo 360° · 0:00 / ${fmtSeg(VID_MAX)}`; $('#vrec').classList.add('open');
+    try{ vrecStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+      const e=$('#vrecV'); e.srcObject=vrecStream; await e.play().catch(()=>{}); return; }catch(e){ fechaGravacao(); }
+  }
+  $('#vidIn').click(); // sem gravador no navegador / sem permissão: usa a câmera do celular
+}
+$('#vrecX').onclick=fechaGravacao;
+$('#vrecB').onclick=()=>{
+  if(vrecRec){ vrecRec.stop(); return; } if(!vrecStream) return;
+  const tipos=['video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'], mt=tipos.find(t=>MediaRecorder.isTypeSupported(t))||'';
+  const partes=[]; let t0=Date.now();
+  vrecRec=new MediaRecorder(vrecStream,{...(mt?{mimeType:mt}:{}),videoBitsPerSecond:700000});
+  vrecRec.ondataavailable=e=>{if(e.data.size) partes.push(e.data);};
+  const rec=vrecRec; rec.onstop=async()=>{ const seg=Math.min(VID_MAX,(Date.now()-t0)/1000), tp=(rec.mimeType||mt||'video/webm').split(';')[0]; fechaGravacao();
+    if(seg<3||!partes.length) return toast('Vídeo muito curto: grave a volta completa no carro');
+    await salvaVideo(new Blob(partes,{type:tp}),seg); };
+  rec.start(1000); $('#vrecB').classList.add('rec'); $('#vrecH').textContent='Gravando… dê a volta completa no carro e toque para parar';
+  vrecTimer=setInterval(()=>{const s=(Date.now()-t0)/1000; $('#vrecT').textContent=`● ${fmtSeg(s)} / ${fmtSeg(VID_MAX)}`; if(s>=VID_MAX&&rec.state==='recording') rec.stop();},250);
+};
+$('#vidIn').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  const u=URL.createObjectURL(f), el=document.createElement('video'); el.preload='metadata'; el.src=u;
+  const dur=await new Promise(ok=>{el.onloadedmetadata=()=>ok(el.duration);el.onerror=()=>ok(0);}); URL.revokeObjectURL(u);
+  if(dur>VID_MAX+1) return toast(`O vídeo tem ${Math.round(dur)} s: o máximo é ${VID_MAX} s`);
+  await salvaVideo(f,dur||0); };
 function renderVan(){
   const v=vanD(), box=$('#sv'); const reg=LOJA2REG[laudo.loja]||'';
   const chips=(lista,atual,att)=>lista.map(x=>`<div class="chip${atual===x?' on':''}" data-${att}="${esc(x)}">${esc(x)}</div>`).join('');
@@ -1929,9 +1996,9 @@ function renderVan(){
   ${VAN_SECOES.map(([t,its],si)=>`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>${si+2}. ${esc(t)}</b><button type="button" class="chip" data-vtodos="${si}" style="padding:6px 10px;font-size:12px">Tudo OK</button></div>
     ${its.map((n,ii)=>{const k=si+'.'+ii,it=v.itens[k]||{};return `<div class="vi" data-k="${k}"><div class="vi-n">${esc(n)}</div><div class="vi-b">${['ok','nc','na'].map(r=>`<button type="button" class="vb ${r}${it.r===r?' on':''}" data-vr="${r}">${r.toUpperCase()}</button>`).join('')}</div>${it.r==='nc'?`<input class="vi-o" data-vo="${k}" placeholder="Observação (o que está errado)" value="${esc(it.o||'')}">`:''}</div>`;}).join('')}</div>`).join('')}
   <div class="card"><b>6. Avarias e observações</b><label class="f">Danos, avarias, peças faltantes e providências</label><textarea id="vanTxt" placeholder="Descreva o que for necessário">${esc(v.texto)}</textarea>
-    <label class="f">Fotos (opcional)</label><div class="photos" id="vanFotos"></div></div>
+    <label class="f">Vídeo 360° do carro (obrigatório, até ${VID_MAX}s)</label><div id="vanVid"></div></div>
   <div class="card"><b>7. Resultado da vistoria</b><div class="chips" style="flex-direction:column;margin-top:10px">${VAN_RES.map(r=>`<div class="chip big${v.resultado===r?' on':''}" data-vres="${esc(r)}" style="justify-content:flex-start">${esc(r)}</div>`).join('')}</div></div>`;
-  fotosGrid($('#vanFotos'),()=>vanD().fotos,vanAlvo());
+  vanVideoUI();
   $('#vanModelo').oninput=e=>{v.modelo=e.target.value;}; $('#vanAno').oninput=e=>{v.ano=e.target.value.replace(/\D/g,'');}; $('#vanTxt').oninput=e=>{v.texto=e.target.value;};
 }
 function vanClick(e){
@@ -1948,6 +2015,7 @@ function vanValida(){
   const v=vanD(); let falta=0; VAN_SECOES.forEach(([,its],si)=>its.forEach((_,ii)=>{if(!(v.itens[si+'.'+ii]||{}).r) falta++;}));
   if(falta) return `Faltam ${falta} item(ns) para marcar (OK, NC ou NA)`;
   if(!v.modelo.trim()) return 'Informe o modelo da van';
+  if(!v.video) return 'Grave o vídeo 360° do carro (obrigatório)';
   if(!v.resultado) return 'Escolha o resultado da vistoria';
   if(Object.values(v.itens).some(i=>i.r==='nc')&&!v.texto.trim()&&!Object.values(v.itens).some(i=>i.r==='nc'&&(i.o||'').trim())) return 'Há item NC: descreva a avaria ou escreva a observação do item';
   return '';
@@ -2041,7 +2109,7 @@ function resumoExtra(){
     return topo+`<div style="text-align:right"><b style="font-family:Orbitron;font-size:24px;color:var(--orange)">${c('nc')}</b><br><small style="color:var(--mut)">item(ns) NC</small></div></div>
       <p class="steplbl" style="margin:16px 0 8px">→ CHECKLIST VAN · ${esc(v.vistoria.toUpperCase())}</p>
       <div class="av"><span class="dot" style="background:${v.resultado.startsWith('Reprovado')?'var(--red)':v.resultado.includes('ressalvas')?'var(--yellow)':'var(--green)'}"></span><div><b>${esc(v.resultado)}</b><small>${esc(v.modelo)}${v.ano?' · '+esc(v.ano):''} · OK ${c('ok')} · NC ${c('nc')} · NA ${c('na')}</small></div></div>
-      ${v.texto?`<small style="display:block;margin-top:8px">${esc(v.texto)}</small>`:''}<div class="thumbs" style="margin-top:10px">${v.fotos.map(f=>`<img src="${f}">`).join('')}</div>
+      ${v.texto?`<small style="display:block;margin-top:8px">${esc(v.texto)}</small>`:''}<small style="display:block;margin-top:8px">🎥 Vídeo 360° anexado · ${fmtSeg(v.videoSeg||0)}</small>
       <small style="color:var(--mut);display:block;margin-top:10px">Responsável: ${esc(laudo.resp)}</small>`;
   }
   const d=desD(), nd=Object.keys(d.danos).length;
@@ -2053,7 +2121,7 @@ function resumoExtra(){
       <div style="flex:1"><small style="color:var(--mut)">Responsável (${esc(d.resp.org)})</small><br><b>${esc(d.resp.nome)}</b><br><img src="${d.resp.ass}" style="width:100%;background:#fff;border-radius:8px"></div></div>`;
 }
 function payloadExtra(base){
-  if(laudo.tipo==='van'){const v=vanD(); return {...base,tipo:'van',avarias:[],van:{vistoria:v.vistoria,modelo:v.modelo.trim(),ano:v.ano,itens:VAN_SECOES.map(([t,its],si)=>({secao:t,itens:its.map((n,ii)=>({item:n,...(v.itens[si+'.'+ii]||{r:'na'})}))})),texto:v.texto.trim(),resultado:v.resultado,fotos:[...v.fotos]}};}
+  if(laudo.tipo==='van'){const v=vanD(); return {...base,tipo:'van',avarias:[],van:{vistoria:v.vistoria,modelo:v.modelo.trim(),ano:v.ano,itens:VAN_SECOES.map(([t,its],si)=>({secao:t,itens:its.map((n,ii)=>({item:n,...(v.itens[si+'.'+ii]||{r:'na'})}))})),texto:v.texto.trim(),resultado:v.resultado,video:v.video,videoSeg:v.videoSeg}};}
   const d=desD(); return {...base,tipo:'desmob',avarias:[],des:{sentido:d.sentido,saida:d.saida,chegada:d.chegada,origem:d.origem.trim(),destino:d.destino.trim(),modelo:d.modelo.trim(),cor:d.cor.trim(),ano:d.ano,combustivel:d.comb,danos:{...d.danos},pneus:{...d.pneus},acessorios:{...d.acess},obs:d.obs.trim(),fotos:[...d.fotos],transportador:{nome:d.transp.nome.trim(),rg:d.transp.rg.trim(),assinatura:d.transp.ass},responsavel:{org:d.resp.org,nome:d.resp.nome.trim(),rg:d.resp.rg.trim(),assinatura:d.resp.ass}}};
 }
 
@@ -2132,6 +2200,7 @@ async function gerarPdf(p){
       if(it.o)tx(doc.splitTextToSize(it.o,70)[0],M+120,y+4,7);y+=6;});y+=4;});
   novaPag(40);barra('6. AVARIAS E OBSERVAÇÕES',y);y+=8;doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(0);
   const tl=doc.splitTextToSize(v.texto||'Sem observações.',W-2*M);doc.text(tl,M,y);y+=tl.length*4.2+6;
+  tx('Vídeo 360° do veículo: '+(v.video?'anexado ('+vidSeg(v)+' s) - disponível no painel de gestão':'não anexado'),M,y,8.5,true);y+=8;
   novaPag(30);barra('7. RESULTADO DA VISTORIA',y);y+=9;VAN_RES.forEach(r=>{cx(v.resultado===r,M,y-2.6);tx(r,M+6,y,8.5,v.resultado===r);y+=6;});y+=4;
   novaPag(25);barra('8. ASSINATURAS',y);y+=10;tx('Responsável pela vistoria: '+p.responsavel,M,y,9);y+=7;tx('Data: '+quando,M,y,9);y+=8;
   tx('Este checklist é um instrumento de controle visual e operacional. Não substitui avaliação técnica por profissional habilitado.',M,y,6.5,false,130);
