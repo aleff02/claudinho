@@ -715,7 +715,7 @@ async function enviarGitHub(p){
     dados.van.video={mime,seg:dados.van.videoSeg,partes}; delete dados.van.videoSeg;
   }
   if(dados.des){ for(const [j,f] of (dados.des.fotos||[]).entries()) dados.des.fotos[j]=await sobe(f,`des-${j+1}`);
-    dados.des.transportador.assinatura=await sobe(dados.des.transportador.assinatura,'ass-transp'); dados.des.responsavel.assinatura=await sobe(dados.des.responsavel.assinatura,'ass-resp'); }
+    dados.des.transportador.assinatura=await sobe(dados.des.transportador.assinatura,'ass-transp'); dados.des.transportador.cnh=await sobe(dados.des.transportador.cnh,'cnh'); dados.des.responsavel.assinatura=await sobe(dados.des.responsavel.assinatura,'ass-resp'); }
   const path=`laudos/${mes}/${p.protocolo}.json`;
   try{ await ghPut(path,b64(JSON.stringify(dados,null,1)),`laudo ${p.placa} ${p.protocolo} (${p.loja})`); }
   catch(e){ if(!/422/.test(e.message)) throw e; }
@@ -1799,7 +1799,7 @@ function abrirPlaca(placa){
   const todos=pLaudos.filter(l=>placaKey(l.placa)===placa).sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora));
   const r=hist.placas[placa]||null, sit=situacaoDe(r), geo=geoDe(r), v=(r&&r.v)||[];
   const campo=(l,x)=>`<div><small>${l}</small><b>${esc(x||'—')}</b></div>`;
-  const fotosDe=l=>[...(l.tipo==='van'?((l.van||{}).fotos||[]).map(f=>({p:f,pos:'Van'})):l.tipo==='desmob'?[...((l.des||{}).fotos||[]).map(f=>({p:f,pos:'Carro'})),...[(l.des||{}).transportador,(l.des||{}).responsavel].filter(x=>x&&x.assinatura).map((x,k)=>({p:x.assinatura,pos:'Assinatura '+(k?'responsável':'transportador')}))]:l._oficina?(l.fotos360||[]).map(x=>({p:typeof x==='string'?x:x.foto,pos:x.pos||''})):(l.avarias||[]).flatMap(a=>(a.fotos||[]).map(f=>({p:f,pos:a.peca})))),...Object.entries(l.fotosId||{}).filter(([,f])=>f).map(([k,f])=>({p:f,pos:ROT_ID[k]||k}))];
+  const fotosDe=l=>[...(l.tipo==='van'?((l.van||{}).fotos||[]).map(f=>({p:f,pos:'Van'})):l.tipo==='desmob'?[...((l.des||{}).fotos||[]).map(f=>({p:f,pos:'Carro'})),...((l.des||{}).transportador&&l.des.transportador.cnh?[{p:l.des.transportador.cnh,pos:'CNH do condutor'}]:[]),...[(l.des||{}).transportador,(l.des||{}).responsavel].filter(x=>x&&x.assinatura).map((x,k)=>({p:x.assinatura,pos:'Assinatura '+(k?'responsável':'transportador')}))]:l._oficina?(l.fotos360||[]).map(x=>({p:typeof x==='string'?x:x.foto,pos:x.pos||''})):(l.avarias||[]).flatMap(a=>(a.fotos||[]).map(f=>({p:f,pos:a.peca})))),...Object.entries(l.fotosId||{}).filter(([,f])=>f).map(([k,f])=>({p:f,pos:ROT_ID[k]||k}))];
   const nomeArq=id=>{const a=hist.arquivos.find(x=>x.id===id); return a?dd(a.ts):'—';};
   $('#drawer').innerHTML=`<div class="dr-head"><div><span class="ptag" style="font-size:16px">${esc(placa)}</span><h3>${todos.length} laudo(s)</h3></div><button class="dr-x" id="drX">✕</button></div>
    <div class="dr-sec"><h4>Situação</h4><span class="pg-sit ${sit.k}">${esc(sit.rot)}</span>
@@ -1936,7 +1936,7 @@ const DES_PNEUS=[['dd','Dianteiro direito'],['de','Dianteiro esquerdo'],['es','E
 const DES_ACESS=[['Chave contato','Chave reserva','Tampão porta-malas','Tapetes','Para-brisa diant.','Bateria'],['Limpador diant.','Limpador tras.','Bancos','Rádio','Alto falantes','Ar-condicionado'],['Multimídia/GPS','Painel','Documento','Manual veículo','Retrovisores','Frisos laterais','Antena externa'],['Farol de milha','Rodas','Calotas','Chave de roda','Macaco','Triângulo','Extintor']];
 const DES_COMB=['Vazio','1/4','1/2','3/4','Cheio'];
 const hojeISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-const novoDes=()=>({sentido:'',saida:hojeISO(),chegada:'',origem:'',destino:'',modelo:'',cor:'',ano:'',comb:'',danos:{},pneus:{},acess:{},obs:'',fotos:[],transp:{nome:'',rg:'',ass:''},resp:{org:'',nome:'',rg:'',ass:''}});
+const novoDes=()=>({sentido:'',saida:hojeISO(),chegada:'',origem:'',destino:'',modelo:'',cor:'',ano:'',comb:'',danos:{},pneus:{},acess:{},obs:'',fotos:[],transp:{nome:'',rg:'',ass:'',cnh:[]},resp:{org:'',nome:'',rg:'',ass:''}});
 const preenche=(o,pad)=>{for(const [k,v] of Object.entries(pad)){ if(!(k in o)) o[k]=v; else if(v&&typeof v==='object'&&!Array.isArray(v)&&o[k]&&typeof o[k]==='object') preenche(o[k],v); } return o;}; // mantém o MESMO objeto (rascunhos antigos ganham os campos novos)
 const vanD=()=>laudo.van=preenche(laudo.van||{},novoVan());
 const desD=()=>laudo.des=preenche(laudo.des||{},novoDes());
@@ -2073,6 +2073,7 @@ function renderDes(){
   <div class="card"><label class="f">Fotos do carro (mínimo 4: frente, laterais e traseira)</label><div class="photos g360" id="desFotos"></div>
     <label class="f">Observações</label><textarea id="dObs" placeholder="Observações da desmobilização">${esc(d.obs)}</textarea></div>
   <div class="card"><b>Transportador</b><label class="f">Nome</label><input id="dtNome" value="${esc(d.transp.nome)}"><label class="f">RG</label><input id="dtRg" value="${esc(d.transp.rg)}">
+    <label class="f">Foto da CNH do condutor (obrigatória)</label><div class="photos" id="dtCnh"></div>
     <label class="f">Assinatura (use o dedo)</label><canvas id="dtAss" class="ass" width="600" height="220"></canvas><button type="button" class="chip" id="dtAssX" style="margin-top:6px;font-size:12px">Limpar</button></div>
   <div class="card"><b>Responsável pela vistoria</b><div class="chips" style="margin:8px 0">${chips(['RAC','SMV'],d.resp.org,'dr')}</div>
     <label class="f">Nome</label><input id="drNome" value="${esc(d.resp.nome)}"><label class="f">RG</label><input id="drRg" value="${esc(d.resp.rg)}">
@@ -2080,12 +2081,13 @@ function renderDes(){
   const svg=$('#car').cloneNode(true); svg.id='carDes'; svg.classList.add('car'); $('#carDesBox').append(svg);
   svg.querySelectorAll('.zone').forEach(z=>z.onclick=()=>{const k=z.dataset.z; if(d.danos[k]===desFerr) delete d.danos[k]; else d.danos[k]=desFerr; marcaCarro(); salvarRascunhoAgora();});
   marcaCarro();
-  fotosGrid($('#desFotos'),()=>desD().fotos,desAlvo());
+  fotosGrid($('#desFotos'),()=>desD().fotos,desAlvo()); fotosGrid($('#dtCnh'),()=>desD().transp.cnh,cnhAlvo);
   const bind=(id,f)=>{$('#'+id).oninput=e=>f(e.target.value);};
   bind('dSaida',v=>d.saida=v); bind('dCheg',v=>d.chegada=v); bind('dOrig',v=>d.origem=v); bind('dDest',v=>d.destino=v); bind('dMod',v=>d.modelo=v); bind('dCor',v=>d.cor=v);
   $('#dAno').oninput=e=>{d.ano=e.target.value.replace(/\D/g,'');}; bind('dObs',v=>d.obs=v); bind('dtNome',v=>d.transp.nome=v); bind('dtRg',v=>d.transp.rg=v); bind('drNome',v=>d.resp.nome=v); bind('drRg',v=>d.resp.rg=v);
   assinatura('dtAss',()=>d.transp.ass,v=>d.transp.ass=v); assinatura('drAss',()=>d.resp.ass,v=>d.resp.ass=v);
 }
+const cnhAlvo=()=>({...alvoFotos(()=>desD().transp.cnh,'CNH do condutor',()=>fotosGrid($('#dtCnh'),()=>desD().transp.cnh,cnhAlvo),1)(),dica:()=>'Enquadre a CNH inteira, com o texto legível'});
 const desAlvo=()=>alvoFotos(()=>desD().fotos,'Foto do carro',()=>fotosGrid($('#desFotos'),()=>desD().fotos,desAlvo()),12);
 function desClick(e){
   const d=desD(), t=e.target.closest('[data-ds],[data-dc],[data-dr],[data-df],[data-dp],[data-da],[data-dtodos]'); if(!t) return;
@@ -2108,6 +2110,7 @@ function desValida(){
   if(DES_PNEUS.some(([k])=>!d.pneus[k])) return 'Marque o estado de todos os pneus';
   const f=DES_ACESS.flat().filter(n=>!d.acess[n]).length; if(f) return `Faltam ${f} acessório(s) para marcar (S ou N)`;
   if(d.fotos.length<4) return `Faltam ${4-d.fotos.length} foto(s) do carro (mínimo 4)`;
+  if(!d.transp.cnh.length) return 'Falta a foto da CNH do condutor (obrigatória)';
   if(!d.transp.nome.trim()||!d.transp.ass) return 'Falta o nome e a assinatura do transportador';
   if(!d.resp.org) return 'Escolha se o responsável é RAC ou SMV';
   if(!d.resp.nome.trim()||!d.resp.ass) return 'Falta o nome e a assinatura do responsável pela vistoria';
@@ -2134,7 +2137,7 @@ function resumoExtra(){
 }
 function payloadExtra(base){
   if(laudo.tipo==='van'){const v=vanD(); return {...base,tipo:'van',avarias:[],van:{vistoria:v.vistoria,modelo:v.modelo.trim(),ano:v.ano,itens:VAN_SECOES.map(([t,its],si)=>({secao:t,itens:its.map((n,ii)=>({item:n,...(v.itens[si+'.'+ii]||{r:'na'})}))})),texto:v.texto.trim(),resultado:v.resultado,video:v.video,videoSeg:v.videoSeg}};}
-  const d=desD(); return {...base,tipo:'desmob',avarias:[],des:{sentido:d.sentido,saida:d.saida,chegada:d.chegada,origem:d.origem.trim(),destino:d.destino.trim(),modelo:d.modelo.trim(),cor:d.cor.trim(),ano:d.ano,combustivel:d.comb,danos:{...d.danos},pneus:{...d.pneus},acessorios:{...d.acess},obs:d.obs.trim(),fotos:[...d.fotos],transportador:{nome:d.transp.nome.trim(),rg:d.transp.rg.trim(),assinatura:d.transp.ass},responsavel:{org:d.resp.org,nome:d.resp.nome.trim(),rg:d.resp.rg.trim(),assinatura:d.resp.ass}}};
+  const d=desD(); return {...base,tipo:'desmob',avarias:[],des:{sentido:d.sentido,saida:d.saida,chegada:d.chegada,origem:d.origem.trim(),destino:d.destino.trim(),modelo:d.modelo.trim(),cor:d.cor.trim(),ano:d.ano,combustivel:d.comb,danos:{...d.danos},pneus:{...d.pneus},acessorios:{...d.acess},obs:d.obs.trim(),fotos:[...d.fotos],transportador:{nome:d.transp.nome.trim(),rg:d.transp.rg.trim(),assinatura:d.transp.ass,cnh:d.transp.cnh[0]||''},responsavel:{org:d.resp.org,nome:d.resp.nome.trim(),rg:d.resp.rg.trim(),assinatura:d.resp.ass}}};
 }
 
 /* ---- PDF (jsPDF, no próprio aparelho) ---- */
@@ -2196,6 +2199,7 @@ async function gerarPdf(p){
     doc.setDrawColor(60);doc.setLineWidth(.2);
     doc.line(M,284,M+80,284);tx('TRANSPORTADOR: '+d.transportador.nome+(d.transportador.rg?'  RG '+d.transportador.rg:''),M,287,7);
     doc.line(M+100,284,W-M,284);tx(`RESPONSÁVEL (${d.responsavel.org}): ${d.responsavel.nome}`+(d.responsavel.rg?'  RG '+d.responsavel.rg:''),M+100,287,7);
+    if(d.transportador.cnh){const o=await imgJpeg(d.transportador.cnh,1400);if(o){doc.addPage();barra('CNH DO CONDUTOR - '+p.placa,12);const k=Math.min((W-2*M)/o.w,250/o.h);doc.addImage(o.d,'JPEG',M,22,o.w*k,o.h*k);}}
     if(d.fotos.length){doc.addPage();barra('FOTOS DO CARRO - '+p.placa,12);const cw=(W-2*M-8)/3;let i=0;
       for(const f of d.fotos){const o=await imgJpeg(f,900);if(!o)continue;const col=i%3,row=Math.floor(i/3)%4;if(i&&i%12===0){doc.addPage();y=12;}const x=M+col*(cw+4),yy=22+row*(cw*.75+8),k=Math.min(cw/o.w,cw*.75/o.h);doc.addImage(o.d,'JPEG',x,yy,o.w*k,o.h*k);i++;}}
     rodape(); return doc;

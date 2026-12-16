@@ -1,5 +1,5 @@
 // Guarda o app para abrir sem sinal: rede primeiro, cache se a rede falhar. Só GET da mesma origem.
-const C='laudo-v3';
+const C='laudo-v4';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','manifest.json','jspdf.umd.min.js'])).catch(()=>{}));});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
