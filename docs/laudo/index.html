@@ -608,8 +608,8 @@ body.pmode:before{display:none}
       <div class="pm-err" id="pErr"></div>
     </div>
     <div id="pBody" class="hidden">
-      <div class="pm-views" id="pViews"><button class="pm-view on" data-v="geral" type="button">Visão geral</button><button class="pm-view" data-v="lista" type="button">Avarias</button></div>
-      <div id="pGeral"></div>
+      <div class="pm-views" id="pViews"><button class="pm-view on" data-v="geral" type="button">Visão geral</button><button class="pm-view" data-v="lista" type="button">Avarias</button><button class="pm-view" data-v="van" type="button">🚐 Checklist Van</button><button class="pm-view" data-v="desmob" type="button">📦 Desmobilização</button></div>
+      <div id="pGeral"></div><div id="pEsp" class="hidden"></div>
       <div id="pLista" class="hidden">
       <div class="pm-kpis" id="pKpis"></div>
       <div class="pm-forn" id="pForn"></div>
@@ -1486,7 +1486,7 @@ function pronto(){
   pData.sort((a,b)=>String(b['Data/Hora']).localeCompare(String(a['Data/Hora'])));
   $('#pLogin').classList.add('hidden'); $('#pBody').classList.remove('hidden');
   $('#pSync').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  preencherFiltros(); renderPainel(); renderGeral();
+  preencherFiltros(); renderPainel(); renderGeral(); if(pView==="van"||pView==="desmob") renderEsp();
 }
 function preencherFiltros(){
   const fill=(sel,vals,lbl)=>{const s=$(sel),cur=s.value;s.innerHTML=`<option value="">${lbl}</option>`+[...new Set(vals)].filter(Boolean).sort().map(v=>`<option>${esc(v)}</option>`).join('');s.value=cur;};
@@ -1646,7 +1646,7 @@ function situacaoDe(r){
 const geoDe=r=>{const g=r&&r.g; if(!g) return {k:'sem'}; return g.ausente||!g.om?{k:'semom'}:{k:'om',...g};};
 /* laudos dentro do filtro de Regional/Loja da Visão geral (a regional vem gravada no laudo; formato antigo sem regional cai em LOJA2REG) */
 const regDe=l=>l.regional||LOJA2REG[l.loja]||'';
-const laudosF=()=>pLaudos.filter(l=>(!gReg||regDe(l)===gReg)&&(!gLoja||l.loja===gLoja));
+const laudosF=()=>pLaudos.filter(l=>l.tipo!=='van'&&l.tipo!=='desmob'&&(!gReg||regDe(l)===gReg)&&(!gLoja||l.loja===gLoja));
 function dadosGeral(){
   const per=gPer==='todos'?0:+gPer, ini=per?(per===1?new Date().setHours(0,0,0,0):Date.now()-per*864e5):0;
   const L=laudosF().filter(l=>!ini||Date.parse(l.dataHora)>=ini);
@@ -1791,7 +1791,7 @@ async function apagarLaudos(lista){
   if(apagados.size){
     pLaudos=pLaudos.filter(l=>!apagados.has(l.protocolo)); pData=pData.filter(r=>!apagados.has(r['Protocolo']));
     const vivas=new Set(pLaudos.map(l=>placaKey(l.placa))); Object.keys(hist.placas).forEach(p=>{ if(!vivas.has(p)) delete hist.placas[p]; }); histGravar();
-    gSel.clear(); fecharFicha(); preencherFiltros(); renderPainel(); renderGeral();
+    gSel.clear(); fecharFicha(); preencherFiltros(); renderPainel(); renderGeral(); if(pView==="van"||pView==="desmob") renderEsp();
   }
 }
 /* ---- ficha da placa (laudos, Vetor ao longo do tempo e OM) ---- */
@@ -1827,8 +1827,20 @@ function abrirPlaca(placa){
 }
 $('#pViews').querySelectorAll('.pm-view').forEach(b=>b.onclick=()=>{pView=b.dataset.v;
   $('#pViews').querySelectorAll('.pm-view').forEach(x=>x.classList.toggle('on',x===b));
-  $('#pGeral').classList.toggle('hidden',pView!=='geral'); $('#pLista').classList.toggle('hidden',pView!=='lista');
-  if(pView==='geral') renderGeral();});
+  $('#pGeral').classList.toggle('hidden',pView!=='geral'); $('#pLista').classList.toggle('hidden',pView!=='lista'); $('#pEsp').classList.toggle('hidden',pView!=='van'&&pView!=='desmob');
+  if(pView==='geral') renderGeral(); if(pView==='van'||pView==='desmob') renderEsp();});
+/* ---- abas Van / Desmobilização: laudos separados das avarias ---- */
+let espBusca='';
+function renderEsp(){
+  const t=pView, box=$('#pEsp'), q=espBusca.trim().toUpperCase();
+  const L=pLaudos.filter(l=>l.tipo===t).sort((a,b)=>Date.parse(b.dataHora)-Date.parse(a.dataHora)), F=L.filter(l=>!q||(l.placa+' '+l.loja+' '+(l.responsavel||'')).toUpperCase().includes(q));
+  const res=l=>t==='van'?`<b>${esc((l.van||{}).vistoria||'')} · ${esc((l.van||{}).resultado||'')}</b><br>${esc((l.van||{}).modelo||'')}${(l.van||{}).video?' · 🎥 vídeo 360°':''}`:`<b>${esc((l.des||{}).sentido||'')}: ${esc((l.des||{}).origem||'')} ➜ ${esc((l.des||{}).destino||'')}</b><br>${esc((l.des||{}).modelo||'')}${(l.des||{}).cor?' · '+esc(l.des.cor):''}`;
+  box.innerHTML=`<div class="pm-kpis"><div class="pm-kpi" style="--c:#ff6a13"><small>${t==='van'?'Checklists Van':'Desmobilizações'}</small><b>${L.length}</b></div><div class="pm-kpi" style="--c:#1d5fd1"><small>Placas</small><b>${new Set(L.map(l=>placaKey(l.placa))).size}</b></div></div>
+   <input id="espQ" placeholder="Buscar placa, loja ou responsável" value="${esc(espBusca)}" style="margin:10px 0">
+   ${F.length?F.map(l=>`<div class="dr-sec" data-ep="${esc(placaKey(l.placa))}" style="cursor:pointer"><h4>${esc(l.placa)} · ${esc(fmtData(l.dataHora))}</h4><div class="pm-mut">${esc(l.loja)} · ${esc(l.responsavel||'')}</div><div class="dr-desc">${res(l)}</div></div>`).join(''):'<p class="pm-mut">Nenhum laudo encontrado. Use o botão Atualizar para carregar.</p>'}`;
+  $('#espQ').oninput=e=>{espBusca=e.target.value; const pos=e.target.selectionStart; renderEsp(); const n=$('#espQ'); n.focus(); n.setSelectionRange(pos,pos);};
+  box.querySelectorAll('[data-ep]').forEach(d=>d.onclick=()=>abrirPlaca(d.dataset.ep));
+}
 
 /* ---- ficha da avaria ---- */
 let fichaId=null;
