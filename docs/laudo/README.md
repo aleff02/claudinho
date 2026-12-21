@@ -37,3 +37,6 @@ Fotos vão para a pasta do Drive "Laudos de Avaria - Fotos" e o link fica na pla
 - **Desmobilização** (todas as lojas): envio ou recebimento, datas, origem/destino, danos marcados no desenho do carro (R/A/D), combustível, pneus, acessórios (S/N), fotos do carro, observações e assinatura do transportador e do responsável (RAC/SMV).
 - Os dois geram um **PDF** no próprio aparelho (botão na tela final) com os dados, fotos e assinaturas. O PDF usa a biblioteca `jspdf.umd.min.js` (guardada junto do app).
 - No app Android, o PDF é salvo em Downloads (`MainActivity.kt` ajustado para o tipo PDF: precisa gerar um APK novo).
+
+## Moover (saída do carro)
+Tipo de checklist em todas as lojas: placa, odômetro (obrigatório), fotos da placa e do hodômetro, nome, foto da CNH e assinatura do condutor, nome, foto do crachá e assinatura de quem liberou. No painel fica na aba **Moover**.
