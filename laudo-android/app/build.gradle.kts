@@ -5,12 +5,13 @@ plugins {
 
 android {
     namespace = "br.movida.laudo"
-    compileSdk = 35
+    compileSdk = 36
+    buildFeatures { buildConfig = true }
 
     defaultConfig {
         applicationId = "br.movida.laudo"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // número da compilação no GitHub Actions = versão (o app usa isso para saber se há atualização)
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build

@@ -23,8 +23,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 import java.io.File
 
@@ -51,7 +54,16 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         web = WebView(this)
         web.setBackgroundColor(0xFF0D0A08.toInt())
-        setContentView(web)
+        // Android 15+ desenha atrás das barras do sistema: afasta a página delas e do teclado
+        val raiz = FrameLayout(this).apply { addView(web) }
+        ViewCompat.setOnApplyWindowInsetsListener(raiz) { v, insets ->
+            val i = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
+            )
+            v.setPadding(i.left, i.top, i.right, i.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(raiz)
 
         web.settings.apply {
             javaScriptEnabled = true

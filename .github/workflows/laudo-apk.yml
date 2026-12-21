@@ -42,7 +42,19 @@ jobs:
             grep -A8 "What went wrong" build.log | head -14 | while IFS= read -r l; do echo "::error::$l"; done
           fi
           exit $code
+      - name: Compilar AAB (Play Store)
+        env:
+          LAUDO_KEY_PASS: ${{ secrets.LAUDO_KEY_PASS }}
+        run: |
+          test -n "$LAUDO_KEY_PASS" || { echo "::error::Falta o segredo LAUDO_KEY_PASS"; exit 1; }
+          ./gradlew bundleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaudoAvaria-PlayStore
+          path: laudo-android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
       - name: Publicar na aba Releases
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -38,6 +38,10 @@ class Atualizador(private val act: Activity) {
 
     /** @param avisarSeAtualizado mostra "já está na última versão" (quando o usuário pede manualmente). */
     fun verificar(avisarSeAtualizado: Boolean = false) {
+        if (!BuildConfig.DEBUG) { // versão da Play Store: quem atualiza é a loja
+            if (avisarSeAtualizado) toast("As atualizações chegam pela Play Store")
+            return
+        }
         Thread {
             try {
                 val json = JSONObject(baixarTexto(VERSAO_URL + "?t=" + System.currentTimeMillis()))
